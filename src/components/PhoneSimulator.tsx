@@ -24,9 +24,6 @@ import {
   Check,
   CheckCircle2,
   Send,
-  Image as ImageIcon,
-  Camera,
-  Scan,
   Activity,
   Gauge,
   Minimize2,
@@ -35,9 +32,21 @@ import {
   ChevronDown,
   ChevronUp,
   X,
-  Sparkles,
   Pencil,
+  QrCode,
+  Copy,
+  Zap,
+  ZapOff,
 } from 'lucide-react';
+import {
+  MultiFormatReader,
+  BarcodeFormat,
+  DecodeHintType,
+  RGBLuminanceSource,
+  BinaryBitmap,
+  HybridBinarizer,
+  GlobalHistogramBinarizer,
+} from '@zxing/library';
 import {
   compressImageClient,
   compressMultipleImagesClient,
@@ -47,15 +56,13 @@ import {
   CompressionProgress,
 } from '../utils/compression';
 import confetti from 'canvas-confetti';
-import { DocumentScannerView } from './DocumentScannerView';
 
 type ScreenType =
   | 'home'
   | 'compress_image'
   | 'compress_pdf'
   | 'merge_images'
-  | 'document_scanner'
-  | 'legal_portals';
+  | 'qr_scanner';
 
 interface LegalPortal {
   id: string;
@@ -63,8 +70,7 @@ interface LegalPortal {
   category: string;
   url: string;
   icon: React.ReactNode;
-  bgGradient: string;
-  borderColor: string;
+  badgeColor: string;
 }
 
 export const PhoneSimulator: React.FC = () => {
@@ -94,7 +100,7 @@ export const PhoneSimulator: React.FC = () => {
   const [currentProgress, setCurrentProgress] = useState<CompressionProgress | null>(null);
   const [showProgressWidget, setShowProgressWidget] = useState<boolean>(false);
 
-  // مربع حوار تأكيد الحفظ المركزي (3 ثوانٍ تلقائياً مع إغلاق يدوي × وزر فتح الملف)
+  // مربع حوار تأكيد الحفظ المركزي (3 ثوانٍ تلقائياً مع إغلاق يدوي × وتعديل الاسم وزر حفظ وفتح الملف)
   const [smartToast, setSmartToast] = useState<{
     show: boolean;
     message: string;
@@ -102,16 +108,25 @@ export const PhoneSimulator: React.FC = () => {
     fileType?: 'image' | 'document';
     fileUrl?: string;
     fileName?: string;
+    savedItems?: CompressionResult[];
   }>({ show: false, message: '' });
+  const [isEditingSaveName, setIsEditingSaveName] = useState(false);
+  const [saveNameBaseInput, setSaveNameBaseInput] = useState('');
+  const [saveNameExt, setSaveNameExt] = useState('.pdf');
   const smartToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dialogTokenRef = useRef<number>(0);
 
-  const dismissSaveConfirmationDialog = () => {
+  const cancelSaveAutoDismiss = () => {
     dialogTokenRef.current += 1;
     if (smartToastTimerRef.current) {
       clearTimeout(smartToastTimerRef.current);
       smartToastTimerRef.current = null;
     }
+  };
+
+  const dismissSaveConfirmationDialog = () => {
+    cancelSaveAutoDismiss();
+    setIsEditingSaveName(false);
     setSmartToast({ show: false, message: '' });
   };
 
@@ -127,7 +142,8 @@ export const PhoneSimulator: React.FC = () => {
     sizeDetail: string,
     fileUrl?: string,
     fileName?: string,
-    fileType: 'image' | 'document' = 'document'
+    fileType: 'image' | 'document' = 'document',
+    savedItems?: CompressionResult[]
   ) => {
     if (!fileUrl) return;
     if (smartToastTimerRef.current) {
@@ -140,13 +156,15 @@ export const PhoneSimulator: React.FC = () => {
         ? 'تم الحفظ في الاستوديو بنجاح'
         : 'تم الحفظ في مجلد التنزيلات (Downloads) بنجاح';
 
+    setIsEditingSaveName(false);
     setSmartToast({
       show: true,
       message: locationMessage,
       sizeDetail,
       fileType,
       fileUrl,
-      fileName,
+      fileName: fileName || (fileType === 'image' ? 'Daghta_img.jpg' : 'Daghta_doc.pdf'),
+      savedItems,
     });
 
     smartToastTimerRef.current = setTimeout(() => {
@@ -154,6 +172,66 @@ export const PhoneSimulator: React.FC = () => {
         setSmartToast({ show: false, message: '' });
       }
     }, 3000); // يختفي تلقائياً خلال 3 ثوانٍ إذا لم يتفاعل المستخدم
+  };
+
+  const startEditingSaveFilename = () => {
+    cancelSaveAutoDismiss();
+    const currentName = smartToast.fileName || (smartToast.fileType === 'image' ? 'Daghta_img.jpg' : 'Daghta_doc.pdf');
+    const dotIdx = currentName.lastIndexOf('.');
+    const ext = dotIdx > 0 ? currentName.slice(dotIdx) : (smartToast.fileType === 'image' ? '.jpg' : '.pdf');
+    let base = dotIdx > 0 ? currentName.slice(0, dotIdx) : currentName;
+    if (smartToast.savedItems && smartToast.savedItems.length > 1 && base.endsWith('_1')) {
+      base = base.slice(0, -2);
+    }
+    setSaveNameExt(ext);
+    setSaveNameBaseInput(base);
+    setIsEditingSaveName(true);
+  };
+
+  const handleConfirmSaveRename = () => {
+    cancelSaveAutoDismiss();
+    let cleanBase = saveNameBaseInput.trim();
+    if (cleanBase.toLowerCase().endsWith(saveNameExt.toLowerCase())) {
+      cleanBase = cleanBase.slice(0, -saveNameExt.length).trim();
+    }
+    cleanBase = cleanBase.replace(/[\\/:*?"<>|\r\n]+/g, '_').replace(/^\.+|\.+$/g, '').trim();
+    if (!cleanBase) {
+      showFlutterToast('يرجى إدخال اسم صالح للملف');
+      return;
+    }
+
+    const items = smartToast.savedItems && smartToast.savedItems.length > 0 ? smartToast.savedItems : [];
+    let primaryNewName = `${cleanBase}${saveNameExt}`;
+
+    if (items.length > 1) {
+      const updatedItems = items.map((item, idx) => ({
+        ...item,
+        name: `${cleanBase}_${idx + 1}${saveNameExt}`,
+      }));
+      primaryNewName = updatedItems[0].name;
+      updatedItems.forEach((item) => triggerDownload(item.blob, item.name));
+      setSmartToast((prev) => ({
+        ...prev,
+        fileName: primaryNewName,
+        savedItems: updatedItems,
+      }));
+    } else if (items.length === 1) {
+      const updated = { ...items[0], name: primaryNewName };
+      triggerDownload(updated.blob, updated.name);
+      setSmartToast((prev) => ({
+        ...prev,
+        fileName: primaryNewName,
+        savedItems: [updated],
+      }));
+    } else {
+      setSmartToast((prev) => ({
+        ...prev,
+        fileName: primaryNewName,
+      }));
+    }
+
+    setIsEditingSaveName(false);
+    showFlutterToast(`✅ تم الحفظ بالاسم الجديد: ${primaryNewName}`);
   };
 
   // إعدادات الحجم المستهدف القابلة للتعديل والمحفوظة محلياً
@@ -262,93 +340,302 @@ export const PhoneSimulator: React.FC = () => {
     blob: Blob;
   } | null>(null);
 
-  // نافذة مشاركة التطبيق مع الزملاء
+  // نافذة مشاركة التطبيق مع الزملاء + نافذة البوابات القانونية المدمجة
   const [isShareAppModalOpen, setIsShareAppModalOpen] = useState(false);
+  const [isPortalsModalOpen, setIsPortalsModalOpen] = useState(false);
   const [copiedShareText, setCopiedShareText] = useState(false);
 
   const imageInputRef = useRef<HTMLInputElement>(null);
   const pdfInputRef = useRef<HTMLInputElement>(null);
   const multiImagesInputRef = useRef<HTMLInputElement>(null);
 
-  // حالة الماسح الضوئي المباشر بكاميرا الهاتف (Scanner)
-  const [isScannerOpen, setIsScannerOpen] = useState(false);
-  const [scannerTarget, setScannerTarget] = useState<'image' | 'pdf_merge'>('image');
-  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
-  const [cameraFacing, setCameraFacing] = useState<'environment' | 'user'>('environment');
-  const videoRef = useRef<HTMLVideoElement>(null);
+  // ==================== حالة قارئ الباركود وQR Code (يدعم QR والباركود الخطي أوفلاين) ====================
+  const qrVideoRef = useRef<HTMLVideoElement>(null);
+  const qrStreamRef = useRef<MediaStream | null>(null);
+  const qrScanTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const qrImageInputRef = useRef<HTMLInputElement>(null);
+  const qrCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const zxingReaderRef = useRef<MultiFormatReader | null>(null);
+  const [qrPermissionState, setQrPermissionState] = useState<'idle' | 'granted' | 'denied' | 'unsupported'>('idle');
+  const [qrFlashOn, setQrFlashOn] = useState(false);
+  const [qrResult, setQrResult] = useState<{ text: string; kind: string; url: string | null } | null>(null);
+  const [qrCopied, setQrCopied] = useState(false);
 
-  const startCameraScanner = async (target: 'image' | 'pdf_merge') => {
-    setScannerTarget(target);
-    setIsScannerOpen(true);
+  const getZxingReader = (): MultiFormatReader => {
+    if (!zxingReaderRef.current) {
+      const reader = new MultiFormatReader();
+      const hints = new Map<DecodeHintType, unknown>();
+      hints.set(DecodeHintType.CHARACTER_SET, 'UTF-8');
+      hints.set(DecodeHintType.TRY_HARDER, true);
+      hints.set(DecodeHintType.POSSIBLE_FORMATS, [
+        BarcodeFormat.QR_CODE,
+        BarcodeFormat.EAN_13,
+        BarcodeFormat.EAN_8,
+        BarcodeFormat.UPC_A,
+        BarcodeFormat.UPC_E,
+        BarcodeFormat.CODE_128,
+        BarcodeFormat.CODE_39,
+        BarcodeFormat.CODE_93,
+        BarcodeFormat.ITF,
+        BarcodeFormat.CODABAR,
+      ]);
+      reader.setHints(hints);
+      zxingReaderRef.current = reader;
+    }
+    return zxingReaderRef.current;
+  };
+
+  const extractValidUrl = (text: string): string | null => {
+    const match = text.trim().match(/((?:https?:\/\/|www\.)[^\s]+)/i);
+    if (!match || !match[1]) return null;
+    const raw = match[1].toLowerCase().startsWith('www.') ? `https://${match[1]}` : match[1];
     try {
-      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: 'environment' },
-            width: { ideal: 1920 },
-            height: { ideal: 1080 },
-          },
-          audio: false,
-        });
-        setCameraStream(stream);
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          videoRef.current.play().catch(() => {});
+      const parsed = new URL(raw);
+      if ((parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.hostname.includes('.')) {
+        return parsed.toString();
+      }
+    } catch (_) {}
+    return null;
+  };
+
+  const formatBarcodeLabel = (format?: BarcodeFormat | string): string => {
+    if (format === BarcodeFormat.QR_CODE || format === 'qr_code') return 'QR Code';
+    if (format === BarcodeFormat.EAN_13 || format === 'ean_13') return 'باركود خطي (EAN-13)';
+    if (format === BarcodeFormat.EAN_8 || format === 'ean_8') return 'باركود خطي (EAN-8)';
+    if (format === BarcodeFormat.UPC_A || format === 'upc_a') return 'باركود خطي (UPC-A)';
+    if (format === BarcodeFormat.UPC_E || format === 'upc_e') return 'باركود خطي (UPC-E)';
+    if (format === BarcodeFormat.CODE_128 || format === 'code_128') return 'باركود خطي (Code 128)';
+    if (format === BarcodeFormat.CODE_39 || format === 'code_39') return 'باركود خطي (Code 39)';
+    if (format === BarcodeFormat.CODE_93 || format === 'code_93') return 'باركود خطي (Code 93)';
+    if (format === BarcodeFormat.ITF || format === 'itf') return 'باركود خطي (ITF)';
+    if (format === BarcodeFormat.CODABAR || format === 'codabar') return 'باركود خطي (Codabar)';
+    return 'باركود / رمز';
+  };
+
+  const classifyBarcodeResult = (text: string, format?: BarcodeFormat | string): string => {
+    const badge = formatBarcodeLabel(format);
+    const lower = text.toLowerCase();
+    if (extractValidUrl(text)) return `${badge} • رابط إلكتروني`;
+    if (lower.startsWith('wifi:')) return `${badge} • شبكة واي فاي`;
+    if (lower.startsWith('begin:vcard') || lower.startsWith('mecard:')) return `${badge} • جهة اتصال`;
+    if (/^\d{6,20}$/.test(text)) return `${badge} • رقم مرجعي / تسلسلي`;
+    return `${badge} • نص / بيانات`;
+  };
+
+  const decodeCanvasWithZxing = (
+    canvas: HTMLCanvasElement,
+    w: number,
+    h: number,
+  ): { text: string; format: BarcodeFormat } | null => {
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return null;
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const reader = getZxingReader();
+
+    const rgbaToLuminance = (rgba: Uint8ClampedArray, sw: number, sh: number): Uint8ClampedArray => {
+      const size = sw * sh;
+      const lum = new Uint8ClampedArray(size);
+      for (let i = 0, p = 0; i < size; i++, p += 4) {
+        lum[i] = (rgba[p] + (rgba[p + 1] << 1) + rgba[p + 2]) >> 2;
+      }
+      return lum;
+    };
+
+    const trySource = (rgba: Uint8ClampedArray, sw: number, sh: number) => {
+      const lum = rgbaToLuminance(rgba, sw, sh);
+      const source = new RGBLuminanceSource(lum, sw, sh);
+      try {
+        const res = reader.decodeWithState(new BinaryBitmap(new HybridBinarizer(source)));
+        if (res && res.getText()) return res;
+      } catch (_) {
+      } finally {
+        reader.reset();
+      }
+      try {
+        const res = reader.decodeWithState(new BinaryBitmap(new GlobalHistogramBinarizer(source)));
+        if (res && res.getText()) return res;
+      } catch (_) {
+      } finally {
+        reader.reset();
+      }
+      return null;
+    };
+
+    let result = trySource(imgData.data, w, h);
+    if (!result) {
+      const rotCanvas = document.createElement('canvas');
+      rotCanvas.width = h;
+      rotCanvas.height = w;
+      const rCtx = rotCanvas.getContext('2d', { willReadFrequently: true });
+      if (rCtx) {
+        rCtx.translate(h / 2, w / 2);
+        rCtx.rotate(Math.PI / 2);
+        rCtx.drawImage(canvas, -w / 2, -h / 2);
+        const rotData = rCtx.getImageData(0, 0, h, w);
+        result = trySource(rotData.data, h, w);
+      }
+    }
+
+    if (result && result.getText()) {
+      return { text: result.getText().trim(), format: result.getBarcodeFormat() };
+    }
+    return null;
+  };
+
+  const stopQrCamera = () => {
+    if (qrScanTimerRef.current) {
+      clearInterval(qrScanTimerRef.current);
+      qrScanTimerRef.current = null;
+    }
+    if (qrStreamRef.current) {
+      qrStreamRef.current.getTracks().forEach((t) => t.stop());
+      qrStreamRef.current = null;
+    }
+    setQrFlashOn(false);
+  };
+
+  const applyDecodedResult = (decodedText: string, format?: BarcodeFormat | string) => {
+    if (!decodedText) return;
+    stopQrCamera();
+    setQrResult({
+      text: decodedText,
+      kind: classifyBarcodeResult(decodedText, format),
+      url: extractValidUrl(decodedText),
+    });
+  };
+
+  const startQrCamera = async () => {
+    stopQrCamera();
+    setQrResult(null);
+    setQrCopied(false);
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setQrPermissionState('unsupported');
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false,
+      });
+      qrStreamRef.current = stream;
+      setQrPermissionState('granted');
+      if (qrVideoRef.current) {
+        qrVideoRef.current.srcObject = stream;
+        await qrVideoRef.current.play().catch(() => {});
+      }
+
+      const BarcodeDetectorCtor = (window as unknown as { BarcodeDetector?: any }).BarcodeDetector;
+      const nativeDetector = BarcodeDetectorCtor
+        ? new BarcodeDetectorCtor({
+            formats: [
+              'qr_code',
+              'ean_13',
+              'ean_8',
+              'upc_a',
+              'upc_e',
+              'code_128',
+              'code_39',
+              'code_93',
+              'itf',
+              'codabar',
+            ],
+          })
+        : null;
+
+      qrScanTimerRef.current = setInterval(async () => {
+        const vid = qrVideoRef.current;
+        if (!vid || vid.readyState < 2 || vid.videoWidth === 0) return;
+        try {
+          if (nativeDetector) {
+            const codes = await nativeDetector.detect(vid);
+            if (codes && codes.length > 0 && codes[0].rawValue) {
+              applyDecodedResult(String(codes[0].rawValue).trim(), codes[0].format);
+              return;
+            }
+          }
+          const canvas = qrCanvasRef.current || document.createElement('canvas');
+          qrCanvasRef.current = canvas;
+          const sw = Math.min(720, vid.videoWidth);
+          const sh = Math.max(1, Math.round((vid.videoHeight * sw) / vid.videoWidth));
+          canvas.width = sw;
+          canvas.height = sh;
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          if (ctx) {
+            ctx.drawImage(vid, 0, 0, sw, sh);
+            const zxingHit = decodeCanvasWithZxing(canvas, sw, sh);
+            if (zxingHit && zxingHit.text) {
+              applyDecodedResult(zxingHit.text, zxingHit.format);
+            }
+          }
+        } catch (_) {}
+      }, 180);
+    } catch (_) {
+      setQrPermissionState('denied');
+    }
+  };
+
+  const toggleQrFlash = async () => {
+    const track = qrStreamRef.current?.getVideoTracks()?.[0];
+    if (!track) return;
+    const next = !qrFlashOn;
+    try {
+      await track.applyConstraints({ advanced: [{ torch: next } as MediaTrackConstraintSet] });
+      setQrFlashOn(next);
+    } catch (_) {
+      showFlutterToast('الفلاش غير مدعوم في هذا المتصفح/الجهاز');
+    }
+  };
+
+  const handleDecodeQrImageFile = async (file: File) => {
+    try {
+      const bitmap = await createImageBitmap(file);
+      const scale = Math.min(1, 1024 / Math.max(bitmap.width, bitmap.height));
+      const w = Math.max(1, Math.round(bitmap.width * scale));
+      const h = Math.max(1, Math.round(bitmap.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (ctx) {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(bitmap, 0, 0, w, h);
+        const zxingHit = decodeCanvasWithZxing(canvas, w, h);
+        if (zxingHit && zxingHit.text) {
+          applyDecodedResult(zxingHit.text, zxingHit.format);
+          return;
         }
       }
-    } catch (err: any) {
-      console.warn('Camera access error or unsupported:', err);
-      showFlutterToast('يرجى السماح بالوصول لكاميرا الهاتف لإجراء المسح الضوئي');
-    }
-  };
 
-  const stopCameraScanner = () => {
-    if (cameraStream) {
-      cameraStream.getTracks().forEach((track) => track.stop());
-      setCameraStream(null);
-    }
-    setIsScannerOpen(false);
-  };
-
-  const captureScannedDocument = async () => {
-    let capturedFile: File | null = null;
-
-    if (videoRef.current && videoRef.current.videoWidth > 0) {
-      const video = videoRef.current;
-      const canvas = document.createElement('canvas');
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const BarcodeDetectorCtor = (window as unknown as { BarcodeDetector?: any }).BarcodeDetector;
+      if (BarcodeDetectorCtor) {
+        const detector = new BarcodeDetectorCtor({
+          formats: ['qr_code', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'code_93', 'itf', 'codabar'],
+        });
+        const codes = await detector.detect(bitmap);
+        if (codes && codes.length > 0 && codes[0].rawValue) {
+          applyDecodedResult(String(codes[0].rawValue).trim(), codes[0].format);
+          return;
+        }
       }
-      const blob = await new Promise<Blob>((res) =>
-        canvas.toBlob((b) => res(b!), 'image/jpeg', 0.95)
-      );
-      capturedFile = new File([blob], `scanned_doc_${Date.now()}.jpg`, { type: 'image/jpeg' });
+      showFlutterToast('لم يتم العثور على رمز QR أو باركود خطي في الصورة المحددة');
+    } catch (_) {
+      showFlutterToast('تعذر فحص الصورة المحددة');
+    }
+  };
+
+  useEffect(() => {
+    if (currentScreen === 'qr_scanner') {
+      startQrCamera();
     } else {
-      // محاكاة فورية لصورة مستند ملون ممسوح ضوئياً بكاميرا عالية الدقة إذا لم تتوفر الكاميرا الحقيقية
-      capturedFile = await generateSampleImage('مستند رسمي ممسوح ضوئياً بالكاميرا', 1600);
+      stopQrCamera();
     }
-
-    stopCameraScanner();
-
-    if (capturedFile) {
-      if (scannerTarget === 'image') {
-        setSelectedImagesForCompress([capturedFile]);
-        setSelectedImage(capturedFile);
-        setImagePreview(URL.createObjectURL(capturedFile));
-        setImageResult(null);
-        setCurrentScreen('compress_image');
-        showFlutterToast('📸 تم التقاط المستند بالكاميرا بنجاح! جاهز للضغط الفوري');
-      } else {
-        setSelectedImages((prev) => [...prev, capturedFile]);
-        setMergedPdfResult(null);
-        setCurrentScreen('merge_images');
-        showFlutterToast('📸 تم التقاط ورقة المستند وإضافتها لملف الـ PDF بنجاح!');
-      }
-    }
-  };
+    return () => {
+      stopQrCamera();
+    };
+  }, [currentScreen]);
 
   const showFlutterToast = (msg: string) => {
     setSnackBarMessage(msg);
@@ -363,97 +650,87 @@ export const PhoneSimulator: React.FC = () => {
     return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
   };
 
-  // قائمة الـ 10 مواقع الرسمية للنيابة ومحكمة الأسرة ومصر الرقمية
+  // قائمة الـ 10 مواقع الرسمية للنيابة ومحكمة الأسرة ومصر الرقمية بنفس الترتيب والروابط
   const legalPortals: LegalPortal[] = [
     {
       id: 'ppo',
       title: 'بوابة النيابة العامة',
-      category: 'خدمات الجنائي والعرائض والتظلمات',
+      category: 'خدمات العرائض والجنائي',
       url: 'https://ppo.gov.eg/',
-      icon: <Gavel size={22} className="text-blue-700" />,
-      bgGradient: 'from-blue-50 to-indigo-50',
-      borderColor: 'border-blue-200',
+      icon: <Gavel size={14} className="text-[#2B5B84]" />,
+      badgeColor: '#2B5B84',
     },
     {
       id: 'family',
       title: 'محكمة الأسرة',
-      category: 'دعاوى الأسرة والولاية على المال والنفقة',
+      category: 'دعاوى الأسرة والولاية على المال',
       url: 'https://ppo.gov.eg/',
-      icon: <Users size={22} className="text-teal-700" />,
-      bgGradient: 'from-teal-50 to-emerald-50',
-      borderColor: 'border-teal-200',
+      icon: <Users size={14} className="text-[#1D5F75]" />,
+      badgeColor: '#1D5F75',
     },
     {
       id: 'digital_egypt',
       title: 'منصة مصر الرقمية',
-      category: 'خدمات التوثيق والتوكيلات وتحرير المحاضر',
+      category: 'التوثيق والتوكيلات',
       url: 'https://digital.gov.eg/',
-      icon: <FileCheck2 size={22} className="text-amber-700" />,
-      bgGradient: 'from-amber-50 to-yellow-50',
-      borderColor: 'border-amber-200',
+      icon: <FileCheck2 size={14} className="text-[#B85A2A]" />,
+      badgeColor: '#B85A2A',
     },
     {
       id: 'moj',
       title: 'بوابة وزارة العدل',
-      category: 'إقامة الدعاوى عن بُعد والاستعلام القضائي',
+      category: 'إقامة الدعاوى والاستعلام',
       url: 'https://moj.gov.eg/',
-      icon: <Scale size={22} className="text-blue-600" />,
-      bgGradient: 'from-blue-50 to-sky-50',
-      borderColor: 'border-blue-200',
+      icon: <Scale size={14} className="text-[#2B5B84]" />,
+      badgeColor: '#2B5B84',
     },
     {
       id: 'cassation',
       title: 'محكمة النقض المصرية',
-      category: 'جداول الطعون وأحكام النقض الجنائية والمدنية',
+      category: 'الطعون والأحكام',
       url: 'https://cc.gov.eg/',
-      icon: <Building2 size={22} className="text-purple-700" />,
-      bgGradient: 'from-purple-50 to-violet-50',
-      borderColor: 'border-purple-200',
+      icon: <Building2 size={14} className="text-[#5E467A]" />,
+      badgeColor: '#5E467A',
     },
     {
       id: 'state_council',
       title: 'مجلس الدولة المصري',
-      category: 'محاكم القضاء الإداري والطعون التأديبية',
+      category: 'محاكم القضاء الإداري',
       url: 'https://ecs.gov.eg/',
-      icon: <Building2 size={22} className="text-emerald-700" />,
-      bgGradient: 'from-emerald-50 to-teal-50',
-      borderColor: 'border-emerald-200',
+      icon: <ScrollText size={14} className="text-[#2E7457]" />,
+      badgeColor: '#2E7457',
     },
     {
       id: 'const_court',
       title: 'المحكمة الدستورية العليا',
-      category: 'الأحكام الدستورية وجداول الجلسات',
+      category: 'الأحكام الدستورية',
       url: 'https://hccourt.gov.eg/',
-      icon: <ScrollText size={22} className="text-rose-700" />,
-      bgGradient: 'from-rose-50 to-red-50',
-      borderColor: 'border-rose-200',
+      icon: <Building2 size={14} className="text-[#5E467A]" />,
+      badgeColor: '#5E467A',
     },
     {
       id: 'bar_assoc',
       title: 'نقابة المحامين المصرية',
-      category: 'تجديد القيد والعلاج والخدمات النقابية',
+      category: 'الخدمات النقابية',
       url: 'https://egyls.com/',
-      icon: <Award size={22} className="text-indigo-700" />,
-      bgGradient: 'from-indigo-50 to-blue-50',
-      borderColor: 'border-indigo-200',
+      icon: <Award size={14} className="text-[#2B5B84]" />,
+      badgeColor: '#2B5B84',
     },
     {
       id: 'notary',
       title: 'الشهر العقاري والتوثيق',
-      category: 'حجز المواعيد ومعاملات التوثيق والعقود',
+      category: 'حجز المواعيد والمعاملات',
       url: 'https://rso.gov.eg/',
-      icon: <FileText size={22} className="text-cyan-700" />,
-      bgGradient: 'from-cyan-50 to-sky-50',
-      borderColor: 'border-cyan-200',
+      icon: <FileText size={14} className="text-[#1D5F75]" />,
+      badgeColor: '#1D5F75',
     },
     {
       id: 'traffic',
       title: 'نيابات المرور الإلكترونية',
-      category: 'استعلام وتظلمات المخالفات وتراخيص القيادة',
+      category: 'تظلمات المخالفات',
       url: 'https://ppo.gov.eg/',
-      icon: <Car size={22} className="text-orange-700" />,
-      bgGradient: 'from-orange-50 to-amber-50',
-      borderColor: 'border-orange-200',
+      icon: <Car size={14} className="text-[#B85A2A]" />,
+      badgeColor: '#B85A2A',
     },
   ];
 
@@ -497,7 +774,7 @@ export const PhoneSimulator: React.FC = () => {
       ctx.fillStyle = '#0f172a';
       ctx.font = '30px Cairo, Arial';
       ctx.fillText('إنه في يوم الموافق / / قد حضر أمامنا نحن الموثق بالشهر العقاري:', 180, 540);
-      ctx.fillText('السيد / المستشار القانوني وقرر توكيل الأستاذ / مصطفى فرويز المحامي في كافة القضايا...', 180, 600);
+      ctx.fillText('السيد / المستشار القانوني وقرر توكيل الأستاذ المحامي في كافة القضايا...', 180, 600);
 
       // 1. رسم ختم النسر الرسمي الدائري بالأحمر القرمزي المعتمد (Red Seal)
       ctx.save();
@@ -580,7 +857,7 @@ export const PhoneSimulator: React.FC = () => {
   const handleShareApp = async () => {
     const shareData = {
       title: 'تطبيق «ضغطة» لتصغير حجم الصور والـ PDF للمنظومة القضائية',
-      text: 'زميلي العزيز المحامي ⚖️\nإليك تطبيق «ضغطة» لتصغير حجم الصور وملفات الـ PDF للمنظومة القضائية بحد أقصى 500 KB لتناسب اشتراطات النيابة ومصر الرقمية.\n• حفظ الصور مباشرة في المعرض (Gallery)\n• حفظ وفتح ملفات الـ PDF في التنزيلات\nتصميم وتنفيذ: مصطفى فرويز المحامي\nAl-Hawai Tech',
+      text: 'زميلي العزيز المحامي ⚖️\nإليك تطبيق «ضغطة» لتصغير حجم الصور وملفات الـ PDF للمنظومة القضائية بحد أقصى 500 KB لتناسب اشتراطات النيابة ومصر الرقمية.\n• حفظ الصور مباشرة في المعرض (Gallery)\n• حفظ وفتح ملفات الـ PDF في التنزيلات\nAl-Hawai Tech\nalhawitech@gmail.com',
       url: window.location.href,
     };
 
@@ -645,10 +922,10 @@ export const PhoneSimulator: React.FC = () => {
 
       if (results.length === 1 && results[0]?.url && results[0].compressedSize > 0) {
         const kb = (results[0].compressedSize / 1024).toFixed(1);
-        showSmartToast(`(الحجم: ${kb} KB)`, results[0].url, results[0].name, 'image');
+        showSmartToast(`(الحجم: ${kb} KB)`, results[0].url, results[0].name, 'image', results);
       } else if (results.length > 1 && results[0]?.url) {
         const totalKb = (results.reduce((acc, r) => acc + r.compressedSize, 0) / 1024).toFixed(1);
-        showSmartToast(`(عدد الصور: ${results.length} • إجمالي: ${totalKb} KB)`, results[0].url, results[0].name, 'image');
+        showSmartToast(`(عدد الصور: ${results.length} • إجمالي: ${totalKb} KB)`, results[0].url, results[0].name, 'image', results);
       }
 
       // إبقاء المؤشر 3 ثوانٍ بعد الاكتمال لعرض الشفافية والنتيجة للمحامي
@@ -698,7 +975,7 @@ export const PhoneSimulator: React.FC = () => {
       confetti({ particleCount: 35, spread: 60, origin: { y: 0.8 } });
       if (result?.url && result.compressedSize > 0) {
         const kb = (result.compressedSize / 1024).toFixed(1);
-        showSmartToast(`(الحجم: ${kb} KB)`, result.url, result.name, 'document');
+        showSmartToast(`(الحجم: ${kb} KB)`, result.url, result.name, 'document', [result]);
       }
 
       setTimeout(() => {
@@ -750,7 +1027,7 @@ export const PhoneSimulator: React.FC = () => {
       confetti({ particleCount: 45, spread: 70, origin: { y: 0.8 } });
       if (result?.url && result.compressedSize > 0) {
         const kb = (result.compressedSize / 1024).toFixed(1);
-        showSmartToast(`(الحجم: ${kb} KB)`, result.url, result.name, 'document');
+        showSmartToast(`(الحجم: ${kb} KB)`, result.url, result.name, 'document', [result]);
       }
 
       setTimeout(() => {
@@ -1045,15 +1322,15 @@ export const PhoneSimulator: React.FC = () => {
                     اضغط على الخدمة التي تريدها
                   </div>
 
-                  {/* 1. الأزرق: تصغير حجم الصور */}
+                  {/* 1. الأزرق الهادئ: تصغير حجم الصور */}
                   <div
                     role="button"
                     tabIndex={0}
                     onClick={() => setCurrentScreen('compress_image')}
                     onKeyDown={(e) => e.key === 'Enter' && setCurrentScreen('compress_image')}
-                    className="w-full min-h-[50px] bg-[#1D4ED8] hover:bg-[#1E40AF] border border-[#3B82F6] text-white rounded-2xl px-2.5 py-1 flex items-center gap-2 transition-all text-right shadow-xs active:scale-[0.985] cursor-pointer"
+                    className="w-full min-h-[50px] bg-[#2B5B84] hover:bg-[#234B6E] border border-[#3D73A1] text-white rounded-2xl px-2.5 py-1 flex items-center gap-2 transition-all text-right shadow-xs active:scale-[0.985] cursor-pointer"
                   >
-                    <div className="w-7 h-7 rounded-full bg-white text-[#1D4ED8] font-black text-xs tabular-nums flex items-center justify-center shrink-0 shadow-2xs">
+                    <div className="w-7 h-7 rounded-full bg-white text-[#2B5B84] font-black text-xs tabular-nums flex items-center justify-center shrink-0 shadow-2xs">
                       1
                     </div>
                     <div className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center text-white shrink-0">
@@ -1072,22 +1349,22 @@ export const PhoneSimulator: React.FC = () => {
                           <Pencil size={8} />
                         </button>
                       </div>
-                      <p className="text-[10px] text-blue-100 leading-tight mt-0.5 truncate">
+                      <p className="text-[10px] text-[#DCE8F5] leading-tight mt-0.5 truncate">
                         ضغط صورة أو أكثر بألوان كاملة وحفظها بالمعرض
                       </p>
                     </div>
                     <ArrowRight size={13} className="rotate-180 text-white/80 shrink-0" />
                   </div>
 
-                  {/* 2. البرتقالي: تصغير حجم ملفات PDF */}
+                  {/* 2. البرتقالي المحروق الهادئ: تصغير حجم ملفات PDF */}
                   <div
                     role="button"
                     tabIndex={0}
                     onClick={() => setCurrentScreen('compress_pdf')}
                     onKeyDown={(e) => e.key === 'Enter' && setCurrentScreen('compress_pdf')}
-                    className="w-full min-h-[50px] bg-[#D94E0B] hover:bg-[#C2410C] border border-[#F97316] text-white rounded-2xl px-2.5 py-1 flex items-center gap-2 transition-all text-right shadow-xs active:scale-[0.985] cursor-pointer"
+                    className="w-full min-h-[50px] bg-[#B85A2A] hover:bg-[#9E4B21] border border-[#CF7142] text-white rounded-2xl px-2.5 py-1 flex items-center gap-2 transition-all text-right shadow-xs active:scale-[0.985] cursor-pointer"
                   >
-                    <div className="w-7 h-7 rounded-full bg-white text-[#C2410C] font-black text-xs tabular-nums flex items-center justify-center shrink-0 shadow-2xs">
+                    <div className="w-7 h-7 rounded-full bg-white text-[#A84F22] font-black text-xs tabular-nums flex items-center justify-center shrink-0 shadow-2xs">
                       2
                     </div>
                     <div className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center text-white shrink-0">
@@ -1106,22 +1383,22 @@ export const PhoneSimulator: React.FC = () => {
                           <Pencil size={8} />
                         </button>
                       </div>
-                      <p className="text-[10px] text-orange-100 leading-tight mt-0.5 truncate">
+                      <p className="text-[10px] text-[#FDE8DC] leading-tight mt-0.5 truncate">
                         تقليص العرائض والمذكرات مع الحفاظ على الأختام
                       </p>
                     </div>
                     <ArrowRight size={13} className="rotate-180 text-white/80 shrink-0" />
                   </div>
 
-                  {/* 3. الأخضر: دمج الصور في ملف PDF واحد */}
+                  {/* 3. الأخضر المتوسط الهادئ: دمج الصور في ملف PDF واحد */}
                   <div
                     role="button"
                     tabIndex={0}
                     onClick={() => setCurrentScreen('merge_images')}
                     onKeyDown={(e) => e.key === 'Enter' && setCurrentScreen('merge_images')}
-                    className="w-full min-h-[50px] bg-[#047857] hover:bg-[#065F46] border border-[#10B981] text-white rounded-2xl px-2.5 py-1 flex items-center gap-2 transition-all text-right shadow-xs active:scale-[0.985] cursor-pointer"
+                    className="w-full min-h-[50px] bg-[#2E7457] hover:bg-[#255F47] border border-[#428F6E] text-white rounded-2xl px-2.5 py-1 flex items-center gap-2 transition-all text-right shadow-xs active:scale-[0.985] cursor-pointer"
                   >
-                    <div className="w-7 h-7 rounded-full bg-white text-[#047857] font-black text-xs tabular-nums flex items-center justify-center shrink-0 shadow-2xs">
+                    <div className="w-7 h-7 rounded-full bg-white text-[#27654C] font-black text-xs tabular-nums flex items-center justify-center shrink-0 shadow-2xs">
                       3
                     </div>
                     <div className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center text-white shrink-0">
@@ -1140,50 +1417,50 @@ export const PhoneSimulator: React.FC = () => {
                           <Pencil size={8} />
                         </button>
                       </div>
-                      <p className="text-[10px] text-emerald-100 leading-tight mt-0.5 truncate">
+                      <p className="text-[10px] text-[#DCF2E8] leading-tight mt-0.5 truncate">
                         دمج أوراق المحاضر والحوافظ بدقة A4 حادة
                       </p>
                     </div>
                     <ArrowRight size={13} className="rotate-180 text-white/80 shrink-0" />
                   </div>
 
-                  {/* 4. التركواز: تصوير المستندات وتحسينها وضغطها */}
+                  {/* 4. البترولي الهادئ المميز عن الأخضر: قراءة الباركود وQR Code */}
                   <div
                     role="button"
                     tabIndex={0}
-                    onClick={() => setCurrentScreen('document_scanner')}
-                    onKeyDown={(e) => e.key === 'Enter' && setCurrentScreen('document_scanner')}
-                    className="w-full min-h-[50px] bg-[#0F766E] hover:bg-[#115E59] border border-[#14B8A6] text-white rounded-2xl px-2.5 py-1 flex items-center gap-2 transition-all text-right shadow-xs active:scale-[0.985] cursor-pointer"
+                    onClick={() => setCurrentScreen('qr_scanner')}
+                    onKeyDown={(e) => e.key === 'Enter' && setCurrentScreen('qr_scanner')}
+                    className="w-full min-h-[50px] bg-[#1D5F75] hover:bg-[#174E61] border border-[#2F7A94] text-white rounded-2xl px-2.5 py-1 flex items-center gap-2 transition-all text-right shadow-xs active:scale-[0.985] cursor-pointer"
                   >
-                    <div className="w-7 h-7 rounded-full bg-white text-[#0F766E] font-black text-xs tabular-nums flex items-center justify-center shrink-0 shadow-2xs">
+                    <div className="w-7 h-7 rounded-full bg-white text-[#1D5F75] font-black text-xs tabular-nums flex items-center justify-center shrink-0 shadow-2xs">
                       4
                     </div>
                     <div className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center text-white shrink-0">
-                      <Scan size={17} />
+                      <QrCode size={17} />
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between gap-1.5">
-                        <span className="font-bold text-[11.5px] text-white truncate">تصوير المستندات وتحسينها وضغطها</span>
+                        <span className="font-bold text-[11.5px] text-white truncate">قراءة الباركود وQR Code</span>
                         <span className="text-[9px] bg-white/15 text-white font-bold px-1.5 py-0.5 rounded-md shrink-0">
-                          &lt; 500 KB
+                          أوفلاين
                         </span>
                       </div>
-                      <p className="text-[10px] text-teal-100 leading-tight mt-0.5 truncate">
-                        تصوير تلقائي أو يدوي وقص وتحسين ألوان وحفظ صور و PDF
+                      <p className="text-[10px] text-[#D6EFF6] leading-tight mt-0.5 truncate">
+                        مسح رموز QR والباركود الخطي بالكاميرا مع النسخ وفتح الروابط
                       </p>
                     </div>
                     <ArrowRight size={13} className="rotate-180 text-white/80 shrink-0" />
                   </div>
 
-                  {/* 5. البنفسجي: البوابات القانونية */}
+                  {/* 5. البنفسجي المطفّي الهادئ: البوابات القانونية (تفتح نافذة منبثقة من عمود واحد) */}
                   <div
                     role="button"
                     tabIndex={0}
-                    onClick={() => setCurrentScreen('legal_portals')}
-                    onKeyDown={(e) => e.key === 'Enter' && setCurrentScreen('legal_portals')}
-                    className="w-full min-h-[50px] bg-[#6D28D9] hover:bg-[#5B21B6] border border-[#8B5CF6] text-white rounded-2xl px-2.5 py-1 flex items-center gap-2 transition-all text-right shadow-xs active:scale-[0.985] cursor-pointer"
+                    onClick={() => setIsPortalsModalOpen(true)}
+                    onKeyDown={(e) => e.key === 'Enter' && setIsPortalsModalOpen(true)}
+                    className="w-full min-h-[50px] bg-[#5E467A] hover:bg-[#4E3966] border border-[#765B96] text-white rounded-2xl px-2.5 py-1 flex items-center gap-2 transition-all text-right shadow-xs active:scale-[0.985] cursor-pointer"
                   >
-                    <div className="w-7 h-7 rounded-full bg-white text-[#6D28D9] font-black text-xs tabular-nums flex items-center justify-center shrink-0 shadow-2xs">
+                    <div className="w-7 h-7 rounded-full bg-white text-[#5E467A] font-black text-xs tabular-nums flex items-center justify-center shrink-0 shadow-2xs">
                       5
                     </div>
                     <div className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center text-white shrink-0">
@@ -1191,7 +1468,7 @@ export const PhoneSimulator: React.FC = () => {
                     </div>
                     <div className="flex-1 min-w-0">
                       <span className="font-bold text-[11.5px] text-white block truncate">البوابات القانونية</span>
-                      <p className="text-[10px] text-purple-100 leading-tight mt-0.5 truncate">
+                      <p className="text-[10px] text-[#EAE3F5] leading-tight mt-0.5 truncate">
                         النيابة العامة ومحكمة الأسرة ومصر الرقمية (10 مواقع)
                       </p>
                     </div>
@@ -1205,81 +1482,168 @@ export const PhoneSimulator: React.FC = () => {
                   <span className="truncate">الصور تُحفظ في الاستوديو • والـ PDF في التنزيلات (Downloads)</span>
                 </div>
 
-                {/* التذييل الرسمي الهادئ: العبارتان باللون الهادئ وحجم الخط القديم */}
+                {/* التذييل الرسمي الهادئ: اسم الشركة والبريد الإلكتروني بنفس الخط والحجم واللون والتنسيق */}
                 <div className="text-center pt-1 pb-0.5 text-[10.5px] font-normal text-slate-400/80 border-t border-slate-200/60 space-y-0.5">
-                  <div>تصميم وتنفيذ: مصطفى فرويز المحامي</div>
-                  <div>Al-Hawai Tech</div>
+                  <div dir="ltr">Al-Hawai Tech</div>
+                  <div dir="ltr">alhawitech@gmail.com</div>
                 </div>
               </div>
             )}
 
-            {/* د) خدمة تصوير المستندات وتحسينها وضغطها */}
-            {currentScreen === 'document_scanner' && (
-              <DocumentScannerView
-                onBackHome={() => setCurrentScreen('home')}
-                onShowToast={showFlutterToast}
-                onSaveComplete={(detail, fileUrl, fileName, fileType) =>
-                  showSmartToast(detail, fileUrl, fileName, fileType)
-                }
-                onTriggerDownload={triggerDownload}
-                onGenerateSampleDoc={generateSampleImage}
-              />
-            )}
+            {/* د) خدمة قراءة الباركود وQR Code (يدعم QR والباركود الخطي أوفلاين) */}
+            {currentScreen === 'qr_scanner' && (
+              <div className="space-y-3 animate-fade-in">
+                <input
+                  type="file"
+                  ref={qrImageInputRef}
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) handleDecodeQrImageFile(file);
+                    e.target.value = '';
+                  }}
+                />
 
-            {/* شاشة قائمة الـ 10 مواقع القضائية المرقمة رأسياً من 1 إلى 10 */}
-            {currentScreen === 'legal_portals' && (
-              <div className="space-y-3 animate-fade-in pb-2">
-                <div className="bg-gradient-to-r from-[#5B21B6] to-[#7C3AED] text-white rounded-2xl p-3 shadow-xs border border-[#8B5CF6]/40">
-                  <div className="flex items-center gap-2 mb-1">
-                    <Globe size={16} className="text-[#FDE047]" />
-                    <h3 className="font-bold text-xs">
-                      البوابات القانونية الرسمية (10 مواقع)
-                    </h3>
+                <div className="bg-gradient-to-r from-[#1D5F75] to-[#174E61] text-white rounded-2xl p-3 shadow-xs border border-[#2F7A94]/50 flex items-center justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-1.5">
+                      <QrCode size={16} className="text-[#FDE047]" />
+                      <h3 className="font-bold text-xs">قراءة الباركود وQR Code</h3>
+                    </div>
+                    <p className="text-[10px] text-[#D6EFF6] mt-0.5">
+                      دعم QR Code والباركود الخطي (أوفلاين)
+                    </p>
                   </div>
-                  <p className="text-[10px] text-purple-100 leading-normal">
-                    قائمة بالروابط الرسمية المباشرة لرفع ومتابعة قضاياك بعد ضغط المستندات:
-                  </p>
+                  <button
+                    type="button"
+                    onClick={toggleQrFlash}
+                    className={`px-2.5 py-1.5 rounded-xl text-[10.5px] font-bold flex items-center gap-1 border transition-colors ${
+                      qrFlashOn
+                        ? 'bg-[#FDE047] text-[#0F2557] border-[#FDE047]'
+                        : 'bg-slate-900/50 text-white border-white/25 hover:bg-slate-900/70'
+                    }`}
+                  >
+                    {qrFlashOn ? <Zap size={12} /> : <ZapOff size={12} />}
+                    <span>{qrFlashOn ? 'فلاش: تشغيل' : 'فلاش: إيقاف'}</span>
+                  </button>
                 </div>
 
-                {/* قائمة متتالية رأسية مرقمة من 1 إلى 10 */}
-                <div className="space-y-2">
-                  {legalPortals.map((portal, index) => {
-                    const itemNumber = index + 1;
-                    return (
-                      <div
-                        key={portal.id}
-                        onClick={() => openPortalUrl(portal.url, portal.title)}
-                        className="bg-white border border-slate-200 hover:border-blue-300 rounded-2xl p-2.5 flex items-center gap-2.5 shadow-xs hover:shadow-md transition-all cursor-pointer active:scale-[0.99] group"
-                      >
-                        {/* 1. رقم الترتيب من 1 إلى 10 */}
-                        <div className="w-6 h-6 rounded-full bg-gradient-to-tr from-[#1e3a8a] to-blue-600 text-white flex items-center justify-center font-bold text-[11px] shrink-0 shadow-xs">
-                          {itemNumber}
-                        </div>
+                {!qrResult ? (
+                  <div className="relative rounded-2xl overflow-hidden bg-slate-950 border border-slate-800 aspect-[4/5] flex items-center justify-center">
+                    <video
+                      ref={qrVideoRef}
+                      autoPlay
+                      playsInline
+                      muted
+                      className="w-full h-full object-cover"
+                    />
 
-                        {/* 2. أيقونة معبرة */}
-                        <div className="w-10 h-10 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                          {portal.icon}
-                        </div>
-
-                        {/* 3. اسم الجهة ونبذة قصيرة */}
-                        <div className="flex-1 min-w-0">
-                          <h4 className="font-bold text-xs text-slate-800 truncate">
-                            {portal.title}
-                          </h4>
-                          <p className="text-[10px] text-slate-500 truncate mt-0.5">
-                            {portal.category}
-                          </p>
-                        </div>
-
-                        {/* 4. زر فتح الرابط */}
-                        <div className="px-2 py-1 bg-blue-50 text-blue-700 hover:bg-blue-600 hover:text-white rounded-lg text-[10px] font-bold flex items-center gap-1 transition-colors shrink-0">
-                          <span>دخول</span>
-                          <ExternalLink size={10} />
-                        </div>
+                    {/* إطار توجيه واضح لرموز QR والباركود الخطي */}
+                    <div className="absolute inset-0 pointer-events-none flex flex-col items-center justify-center p-4">
+                      <div className="w-52 h-40 rounded-2xl border-2 border-[#D4AF37] bg-[#1D5F75]/15 shadow-[0_0_0_9999px_rgba(9,24,59,0.52)] relative flex items-center justify-center">
+                        <div className="w-44 h-[2px] bg-[#FDE047]/70 rounded-full" />
                       </div>
-                    );
-                  })}
-                </div>
+                      <span className="mt-4 bg-[#0F2557]/95 text-white border border-[#D4AF37]/70 text-[10px] font-bold px-3 py-1.5 rounded-xl">
+                        وجّه الكاميرا نحو رمز QR أو الباركود الخطي
+                      </span>
+                    </div>
+
+                    {(qrPermissionState === 'denied' || qrPermissionState === 'unsupported') && (
+                      <div className="absolute inset-0 bg-[#09183B]/95 flex flex-col items-center justify-center p-4 text-center text-white space-y-3">
+                        <QrCode size={32} className="text-[#FDE047]" />
+                        <p className="text-xs font-bold leading-relaxed">
+                          {qrPermissionState === 'denied'
+                            ? 'تم رفض إذن الكاميرا. يرجى السماح بالوصول للكاميرا لتشغيل قارئ الباركود.'
+                            : 'كاميرا الويب غير متاحة في هذه الجلسة.'}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={startQrCamera}
+                          className="px-4 py-2 bg-[#2E7457] hover:bg-[#255F47] text-white rounded-xl text-xs font-bold"
+                        >
+                          منح إذن الكاميرا
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="bg-white rounded-2xl p-4 border border-[#D4AF37]/80 shadow-md space-y-2.5 text-center">
+                    <div className="w-10 h-10 rounded-full bg-emerald-50 border border-emerald-200 text-[#2E7457] flex items-center justify-center mx-auto">
+                      <CheckCircle2 size={22} />
+                    </div>
+                    <div>
+                      <h4 className="font-bold text-xs text-[#0F2557]">تمت قراءة الرمز بنجاح</h4>
+                      <p className="text-[10.5px] font-bold text-[#1D5F75] mt-0.5">{qrResult.kind}</p>
+                    </div>
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-right max-h-32 overflow-y-auto select-text text-xs text-slate-900 break-all">
+                      {qrResult.text}
+                    </div>
+                    {qrResult.url && (
+                      <button
+                        type="button"
+                        onClick={() => window.open(qrResult.url!, '_blank', 'noopener,noreferrer')}
+                        className="w-full py-2 bg-[#1D5F75] hover:bg-[#174E61] text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5"
+                      >
+                        <ExternalLink size={13} />
+                        <span>فتح الرابط ↗</span>
+                      </button>
+                    )}
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(qrResult.text);
+                            setQrCopied(true);
+                            showFlutterToast('تم نسخ النتيجة بنجاح');
+                            setTimeout(() => setQrCopied(false), 1500);
+                          } catch (_) {
+                            showFlutterToast('تعذر النسخ التلقائي من المتصفح');
+                          }
+                        }}
+                        className="py-2 bg-[#0F2557] hover:bg-[#16347A] text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5"
+                      >
+                        <Copy size={13} />
+                        <span>{qrCopied ? '✓ تم النسخ' : 'نسخ'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={startQrCamera}
+                        className="py-2 bg-[#2E7457] hover:bg-[#255F47] text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5"
+                      >
+                        <RefreshCw size={13} />
+                        <span>مسح جديد</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {!qrResult && (
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => qrImageInputRef.current?.click()}
+                      className="py-2 px-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-[10px] font-bold"
+                    >
+                      قراءة من صورة
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => applyDecodedResult('https://ppo.gov.eg/case/2025/1480', BarcodeFormat.QR_CODE)}
+                      className="py-2 px-2 bg-[#1D5F75]/10 border border-[#1D5F75]/25 hover:bg-[#1D5F75]/15 text-[#1D5F75] rounded-xl text-[10px] font-bold"
+                    >
+                      تجربة QR
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => applyDecodedResult('6221032450128', BarcodeFormat.EAN_13)}
+                      className="py-2 px-2 bg-[#2B5B84]/10 border border-[#2B5B84]/25 hover:bg-[#2B5B84]/15 text-[#2B5B84] rounded-xl text-[10px] font-bold"
+                    >
+                      تجربة باركود
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
@@ -1322,13 +1686,6 @@ export const PhoneSimulator: React.FC = () => {
                       >
                         <Upload size={14} />
                         <span>اختيار صورة أو عدة صور دفعة واحدة</span>
-                      </button>
-                      <button
-                        onClick={() => startCameraScanner('image')}
-                        className="w-full py-2.5 bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-700 hover:to-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5"
-                      >
-                        <Camera size={15} />
-                        <span>مسح ضوئي بكاميرا الهاتف (Scan)</span>
                       </button>
                       <button
                         onClick={async () => {
@@ -1635,13 +1992,6 @@ export const PhoneSimulator: React.FC = () => {
                         <span>اختيار صور من جهازك</span>
                       </button>
                       <button
-                        onClick={() => startCameraScanner('pdf_merge')}
-                        className="w-full py-2.5 bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-700 hover:to-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5"
-                      >
-                        <Camera size={15} />
-                        <span>مسح ورقة جديدة بالكاميرا (Scan)</span>
-                      </button>
-                      <button
                         onClick={async () => {
                           const img1 = await generateSampleImage('ورقة محضر جنحة رقم 1', 1100);
                           const img2 = await generateSampleImage('ورقة توكيل رسمي عام رقم 2', 1200);
@@ -1938,6 +2288,69 @@ export const PhoneSimulator: React.FC = () => {
           )}
 
           {/* ==================== نافذة مشاركة التطبيق مع الزملاء المحامين ==================== */}
+          {/* ==================== نافذة البوابات القانونية المدمجة (عمود واحد • 10 بطاقات) ==================== */}
+          {isPortalsModalOpen && (
+            <div
+              onClick={() => setIsPortalsModalOpen(false)}
+              className="absolute inset-0 bg-[#09183B]/70 backdrop-blur-[2px] flex items-center justify-center p-2.5 z-50 animate-fade-in"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-[338px] max-h-[94%] bg-white rounded-2xl p-2.5 text-slate-900 shadow-2xl border border-slate-200 flex flex-col animate-scale-in"
+              >
+                <div className="flex items-center gap-1.5 pb-1.5 border-b border-slate-200 shrink-0">
+                  <Building2 size={15} className="text-[#5E467A] shrink-0" />
+                  <h4 className="font-bold text-[12px] text-[#0F2557]">
+                    البوابات القانونية الرسمية (10 مواقع)
+                  </h4>
+                </div>
+
+                {/* عمود واحد فقط — 10 بطاقات صغيرة متتالية */}
+                <div className="flex-1 overflow-y-auto py-1.5 flex flex-col gap-1">
+                  {legalPortals.map((portal, index) => (
+                    <button
+                      key={portal.id}
+                      type="button"
+                      onClick={() => {
+                        openPortalUrl(portal.url, portal.title);
+                        setIsPortalsModalOpen(false);
+                      }}
+                      className="w-full bg-[#F4F7FB] hover:bg-[#EBF0F7] border border-[#D6DFEC] rounded-[11px] px-2 py-1 flex items-center gap-2 text-right transition-colors shrink-0 active:scale-[0.99]"
+                    >
+                      <span
+                        className="w-[21px] h-[21px] rounded-full text-white text-[10px] font-bold flex items-center justify-center shrink-0 tabular-nums"
+                        style={{ backgroundColor: portal.badgeColor }}
+                      >
+                        {index + 1}
+                      </span>
+                      <span className="w-[24px] h-[24px] rounded-lg bg-white border border-slate-200 flex items-center justify-center shrink-0">
+                        {portal.icon}
+                      </span>
+                      <span className="flex-1 min-w-0 leading-tight">
+                        <span className="block font-bold text-[10.5px] text-[#0F2557]">
+                          {portal.title}
+                        </span>
+                        <span className="block text-[9px] text-slate-600 mt-0.5">
+                          {portal.category}
+                        </span>
+                      </span>
+                      <ArrowRight size={11} className="rotate-180 text-slate-400 shrink-0" />
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setIsPortalsModalOpen(false)}
+                  className="w-full py-1.5 mt-1.5 bg-[#0F2557] hover:bg-[#16347A] text-white rounded-xl text-xs font-bold shrink-0 transition-colors"
+                >
+                  إغلاق
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* ==================== نافذة مشاركة التطبيق مع الزملاء ==================== */}
           {isShareAppModalOpen && (
             <div className="absolute inset-0 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
               <div className="w-full max-w-[320px] bg-white rounded-2xl p-4 text-slate-900 space-y-3 shadow-2xl border border-slate-200 animate-scale-in">
@@ -1948,7 +2361,7 @@ export const PhoneSimulator: React.FC = () => {
                     </div>
                     <div>
                       <h4 className="font-bold text-xs text-slate-900">مشاركة التطبيق مع الزملاء</h4>
-                      <p className="text-[10px] text-slate-500">تصميم: مصطفى فرويز المحامي</p>
+                      <p className="text-[10px] text-slate-500">Al-Hawai Tech • alhawitech@gmail.com</p>
                     </div>
                   </div>
                   <button
@@ -1960,13 +2373,13 @@ export const PhoneSimulator: React.FC = () => {
                 </div>
 
                 <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-[10.5px] text-slate-700 leading-relaxed text-right">
-                  تطبيق 'تصغير حجم الصور للمنظومة' (بحد أقصى 500 KB) للمحامين • فتح فوري بدون تسجيل دخول وبدون إعلانات.
+                  تطبيق 'ضغطة' (بحد أقصى 500 KB) للمحامين • فتح فوري بدون تسجيل دخول وبدون إعلانات.
                 </div>
 
                 <div className="space-y-2">
                   <a
                     href={`https://api.whatsapp.com/send?text=${encodeURIComponent(
-                      `زميلي العزيز المحامي ⚖️\nإليك تطبيق تصغير حجم الصور وملفات الـ PDF للمنظومة القضائية (بحد أقصى 500 KB).\n• حفظ مباشر في المعرض\n• نافذة مشاركة سريعة\nتصميم وتنفيذ: مصطفى فرويز المحامي ⚖️\n${window.location.href}`
+                      `زميلي العزيز المحامي ⚖️\nإليك تطبيق «ضغطة» لتصغير حجم الصور وملفات الـ PDF للمنظومة القضائية (بحد أقصى 500 KB).\n• حفظ مباشر في المعرض\n• نافذة مشاركة سريعة\nAl-Hawai Tech\nalhawitech@gmail.com\n${window.location.href}`
                     )}`}
                     target="_blank"
                     rel="noreferrer"
@@ -1979,7 +2392,7 @@ export const PhoneSimulator: React.FC = () => {
                   <button
                     onClick={() => {
                       navigator.clipboard.writeText(
-                        `تطبيق تصغير حجم الصور والـ PDF للمنظومة القضائية (بحد أقصى 500 KB) - تصميم وتنفيذ: مصطفى فرويز المحامي ⚖️\n${window.location.href}`
+                        `تطبيق «ضغطة» لتصغير حجم الصور والـ PDF للمنظومة القضائية (بحد أقصى 500 KB)\nAl-Hawai Tech • alhawitech@gmail.com\n${window.location.href}`
                       );
                       setCopiedShareText(true);
                       setTimeout(() => setCopiedShareText(false), 3000);
@@ -2027,105 +2440,86 @@ export const PhoneSimulator: React.FC = () => {
                   </p>
                 )}
 
+                {/* عرض اسم الملف وبجانبه أيقونة قلم التعديل أو حقل التعديل مع الحفاظ على الامتداد */}
+                {!isEditingSaveName ? (
+                  <div
+                    onClick={startEditingSaveFilename}
+                    className="mt-2.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 flex items-center gap-2 cursor-pointer hover:border-blue-300 transition-colors"
+                  >
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        startEditingSaveFilename();
+                      }}
+                      title="تعديل اسم الملف"
+                      className="w-7 h-7 rounded-lg hover:bg-slate-200/70 text-[#0F2557] flex items-center justify-center shrink-0"
+                    >
+                      <Pencil size={13} />
+                    </button>
+                    <span
+                      dir="ltr"
+                      className="flex-1 text-left text-[11px] font-bold text-[#0F2557] truncate"
+                    >
+                      {smartToast.fileName}
+                      {smartToast.savedItems && smartToast.savedItems.length > 1
+                        ? ` (+${smartToast.savedItems.length - 1})`
+                        : ''}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="mt-2.5 space-y-2">
+                    <div
+                      dir="ltr"
+                      className="bg-slate-50 border border-blue-400 rounded-xl px-2.5 py-1 flex items-center gap-1"
+                    >
+                      <input
+                        type="text"
+                        autoFocus
+                        value={saveNameBaseInput}
+                        onFocus={cancelSaveAutoDismiss}
+                        onChange={(e) => {
+                          cancelSaveAutoDismiss();
+                          setSaveNameBaseInput(e.target.value);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') handleConfirmSaveRename();
+                        }}
+                        className="flex-1 bg-transparent text-[11.5px] font-semibold text-slate-900 outline-hidden min-w-0 py-1"
+                        placeholder="أدخل اسم الملف"
+                      />
+                      <span className="text-[11px] font-bold text-slate-500 shrink-0">
+                        {saveNameExt}
+                      </span>
+                    </div>
+                    {smartToast.savedItems && smartToast.savedItems.length > 1 && (
+                      <p className="text-[10px] text-slate-500">
+                        سيتم حفظ {smartToast.savedItems.length} صور بالترقيم التلقائي (_1، _2...)
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleConfirmSaveRename}
+                      className="w-full py-2 bg-[#047857] hover:bg-[#065F46] text-white rounded-xl text-xs font-bold shadow-xs transition-all active:scale-95"
+                    >
+                      حفظ
+                    </button>
+                  </div>
+                )}
+
                 {smartToast.fileUrl && (
                   <a
                     href={smartToast.fileUrl}
+                    download={smartToast.fileName}
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={dismissSaveConfirmationDialog}
-                    className="mt-3.5 w-full py-2.5 bg-[#0F2557] hover:bg-[#16347A] text-white rounded-xl text-xs font-bold shadow-md flex items-center justify-center gap-1.5 transition-all active:scale-95"
+                    className="mt-2.5 w-full py-2.5 bg-[#0F2557] hover:bg-[#16347A] text-white rounded-xl text-xs font-bold shadow-md flex items-center justify-center gap-1.5 transition-all active:scale-95"
                   >
                     <ExternalLink size={14} className="text-[#FDE047]" />
                     <span>فتح الملف</span>
                   </a>
                 )}
-              </div>
-            </div>
-          )}
-
-          {/* ==================== واجهة المسح الضوئي المباشر بكاميرا الهاتف (Camera Scanner) ==================== */}
-          {isScannerOpen && (
-            <div className="absolute inset-0 bg-slate-950 z-50 flex flex-col animate-fade-in text-white">
-              {/* شريط أدوات الكاميرا العلوي */}
-              <div className="p-3 bg-slate-900/90 backdrop-blur-md flex items-center justify-between border-b border-slate-800">
-                <div className="flex items-center gap-2">
-                  <div className="w-2.5 h-2.5 rounded-full bg-red-500 animate-ping" />
-                  <span className="font-bold text-xs">
-                    {scannerTarget === 'image' ? 'ماسح ضوئي للمستندات (صورة)' : 'مسح ورقة لملف الـ PDF'}
-                  </span>
-                </div>
-                <button
-                  onClick={stopCameraScanner}
-                  className="px-2.5 py-1 bg-white/10 hover:bg-white/20 rounded-full text-xs font-semibold"
-                >
-                  إلغاء ✕
-                </button>
-              </div>
-
-              {/* شاشة الكاميرا المباشرة مع إطار توجيه المستند */}
-              <div className="relative flex-1 bg-black flex items-center justify-center overflow-hidden">
-                <video
-                  ref={videoRef}
-                  autoPlay
-                  playsInline
-                  muted
-                  className="w-full h-full object-cover"
-                />
-
-                {/* إطار المسح الضوئي التوجيهي (Scanner Viewfinder Frame) */}
-                <div className="absolute inset-4 border-2 border-dashed border-teal-400/80 rounded-2xl pointer-events-none flex flex-col justify-between p-3 bg-teal-500/5">
-                  <div className="flex justify-between items-start">
-                    <span className="text-[10px] bg-teal-900/80 text-teal-200 px-2 py-0.5 rounded-md font-mono">
-                      A4 Document Guide
-                    </span>
-                    <Scan size={18} className="text-teal-400 animate-pulse" />
-                  </div>
-
-                  <div className="text-center text-[11px] text-teal-200/90 bg-slate-900/80 py-1 px-3 rounded-full mx-auto backdrop-blur-xs">
-                    ضع أختام وتفاصيل المستند داخل الإطار الأخضر
-                  </div>
-                </div>
-              </div>
-
-              {/* شريط التحكم السفلي وزر الالتقاط */}
-              <div className="p-4 bg-slate-900/90 backdrop-blur-md flex items-center justify-around border-t border-slate-800">
-                <button
-                  onClick={async () => {
-                    // تجربة نموذج عالي الدقة بدون كاميرا إذا كان المستخدم على لابتوب بدون كاميرا
-                    const sample = await generateSampleImage('توكيل رسمي ممسوح ضوئياً', 1800);
-                    stopCameraScanner();
-                    if (scannerTarget === 'image') {
-                      setSelectedImagesForCompress([sample]);
-                      setSelectedImage(sample);
-                      setImagePreview(URL.createObjectURL(sample));
-                      setImageResult(null);
-                      setCurrentScreen('compress_image');
-                    } else {
-                      setSelectedImages((prev) => [...prev, sample]);
-                      setMergedPdfResult(null);
-                      setCurrentScreen('merge_images');
-                    }
-                    showFlutterToast('⚡ تم مسح نموذج مستند رسمي بنجاح!');
-                  }}
-                  className="text-[10px] text-slate-400 hover:text-white bg-slate-800 px-2.5 py-1.5 rounded-xl border border-slate-700"
-                >
-                  نموذج تجريبي
-                </button>
-
-                {/* زر التقاط المستند (Shutter Button) */}
-                <button
-                  onClick={captureScannedDocument}
-                  className="w-14 h-14 rounded-full bg-white border-4 border-teal-500 flex items-center justify-center shadow-lg shadow-teal-500/40 active:scale-90 transition-transform"
-                  title="التقاط المستند"
-                >
-                  <div className="w-10 h-10 rounded-full bg-teal-600 flex items-center justify-center text-white">
-                    <Camera size={20} />
-                  </div>
-                </button>
-
-                <div className="text-[10px] text-teal-300 font-semibold text-center">
-                  دقة نقية 100%<br />بدون فقد للألوان
-                </div>
               </div>
             </div>
           )}

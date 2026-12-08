@@ -1,54 +1,69 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Smartphone,
   Code2,
   BookOpen,
   Download,
-  FolderArchive,
-  Sparkles,
   ShieldCheck,
-  CheckCircle2,
   Target,
   ArrowUpRight,
-  Gavel,
   Scale,
-  KeyRound,
   Package,
-  Scan,
-  FlaskConical,
-  Lock,
+  Clock,
+  Info,
 } from 'lucide-react';
 import { PhoneSimulator } from './components/PhoneSimulator';
-import { DevScannerSimulator } from './components/DevScannerSimulator';
 import { CodeViewer } from './components/CodeViewer';
 import { SetupGuide } from './components/SetupGuide';
 import {
-  downloadFlutterProjectZip,
-  downloadRealApkDirectly,
-  downloadScannerDevFlutterZip,
+  checkUpdatedApkStatus,
+  downloadAndroidNativeProjectZip,
+  downloadUpdatedApk,
+  NEW_APK_FILENAME,
+  UpdatedApkStatus,
 } from './utils/zipGenerator';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<'simulator' | 'dev_scanner' | 'code' | 'guide' | 'specs'>('simulator');
+  const [activeTab, setActiveTab] = useState<'simulator' | 'code' | 'guide' | 'specs'>('simulator');
   const [isDownloadingZip, setIsDownloadingZip] = useState(false);
-  const [isDownloadingDevZip, setIsDownloadingDevZip] = useState(false);
+  const [apkStatus, setApkStatus] = useState<UpdatedApkStatus>({ available: false });
+  const [apkNotice, setApkNotice] = useState<string | null>(null);
 
-  const handleDownloadDevZip = async () => {
-    setIsDownloadingDevZip(true);
-    try {
-      await downloadScannerDevFlutterZip();
-    } finally {
-      setIsDownloadingDevZip(false);
-    }
-  };
+  useEffect(() => {
+    let mounted = true;
+    checkUpdatedApkStatus().then((status) => {
+      if (mounted) {
+        setApkStatus(status);
+      }
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const handleDownloadZip = async () => {
     setIsDownloadingZip(true);
     try {
-      await downloadFlutterProjectZip();
+      await downloadAndroidNativeProjectZip();
     } finally {
       setIsDownloadingZip(false);
     }
+  };
+
+  const handleApkAction = async () => {
+    const started = await downloadUpdatedApk();
+    if (!started) {
+      setApkStatus({ available: false });
+      setApkNotice(
+        `ملف البناء الجديد (${NEW_APK_FILENAME}) لم يُنتَج أو يُعتمد بعد. تم منع عرض أو تنزيل ملف app-debug.apk القديم باعتباره الإصدار الجديد.`,
+      );
+      setTimeout(() => setApkNotice(null), 5000);
+    }
+  };
+
+  const formatApkSize = (bytes?: number) => {
+    if (!bytes || bytes <= 0) return '';
+    return ` • ${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   };
 
   return (
@@ -78,13 +93,21 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 flex-wrap">
             <button
-              onClick={downloadRealApkDirectly}
-              className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-xl text-xs sm:text-sm font-bold shadow-lg shadow-emerald-900/30 transition-all active:scale-95"
+              onClick={handleApkAction}
+              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all active:scale-95 ${
+                apkStatus.available
+                  ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-lg shadow-emerald-900/30'
+                  : 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/35'
+              }`}
             >
-              <Package size={16} />
-              <span>تنزيل ملف APK المترجم (v3.2.0 • 2.1 MB)</span>
+              {apkStatus.available ? <Package size={16} /> : <Clock size={16} />}
+              <span>
+                {apkStatus.available
+                  ? `تنزيل APK الجديد (${NEW_APK_FILENAME}${formatApkSize(apkStatus.sizeBytes)})`
+                  : `APK الجديد (${NEW_APK_FILENAME}) بانتظار البناء`}
+              </span>
             </button>
 
             <button
@@ -93,10 +116,19 @@ export default function App() {
               className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-blue-700 to-indigo-700 hover:from-blue-600 hover:to-indigo-600 text-white rounded-xl text-xs sm:text-sm font-bold shadow-lg shadow-blue-900/30 transition-all active:scale-95 disabled:opacity-50"
             >
               <Download size={16} />
-              <span>{isDownloadingZip ? 'جاري التجهيز...' : 'مشروع فلاتر (.ZIP مع APK)'}</span>
+              <span>{isDownloadingZip ? 'جاري التجهيز...' : 'مشروع Android Native (.ZIP)'}</span>
             </button>
           </div>
         </div>
+
+        {apkNotice && (
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 pb-3">
+            <div className="bg-amber-950/70 border border-amber-500/30 text-amber-200 rounded-xl px-4 py-2 text-xs flex items-center gap-2">
+              <Info size={15} className="text-amber-400 shrink-0" />
+              <span>{apkNotice}</span>
+            </div>
+          </div>
+        )}
 
         {/* شريط التبويبات الرئيسي */}
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-2 overflow-x-auto py-1">
@@ -109,22 +141,7 @@ export default function App() {
             }`}
           >
             <Smartphone size={16} />
-            <span>المحاكي التفاعلي المباشر (النسخة المستقرة)</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('dev_scanner')}
-            className={`flex items-center gap-2 px-4 py-2.5 border-b-2 text-xs sm:text-sm font-bold transition-all shrink-0 ${
-              activeTab === 'dev_scanner'
-                ? 'border-teal-400 text-teal-300 bg-teal-500/15 rounded-t-xl'
-                : 'border-transparent text-slate-400 hover:text-teal-200'
-            }`}
-          >
-            <FlaskConical size={16} />
-            <span>نسخة التطوير (خدمة التصوير)</span>
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-teal-500/20 text-teal-300 border border-teal-500/30">
-              معزولة .dev
-            </span>
+            <span>المحاكي التفاعلي المباشر (إصدار الإطلاق)</span>
           </button>
 
           <button
@@ -136,7 +153,7 @@ export default function App() {
             }`}
           >
             <Code2 size={16} />
-            <span>مستعرض ملفات الكود المصدري (Flutter Clean Code)</span>
+            <span>مستعرض الكود المصدري (Android Native Java & XML)</span>
           </button>
 
           <button
@@ -199,7 +216,7 @@ export default function App() {
                         فتح فوري مباشر بدون شاشة دخول (Instant Access)
                       </h4>
                       <p className="text-xs text-slate-400 leading-relaxed">
-                        يفتح التطبيق مباشرة على لوحة التحكم والأزرار الرئيسية فور تشغيله دون طلب رقم هاتف أو كود تحقق أو SharedPreferences، ليكون متاحاً للمحامي للاستخدام الفوري بدون أي تعطيل.
+                        يفتح التطبيق مباشرة على لوحة التحكم والأزرار الرئيسية فور تشغيله دون طلب تسجيل دخول أو رقم هاتف أو كود تحقق، ليكون متاحاً للمحامي للاستخدام الفوري بدون أي تعطيل.
                       </p>
                     </div>
                   </div>
@@ -260,15 +277,15 @@ export default function App() {
                     </div>
                   </div>
                   <div className="bg-slate-950/60 border border-slate-800 rounded-2xl p-4 flex items-start gap-3">
-                    <div className="w-8 h-8 rounded-xl bg-teal-600/25 text-teal-300 flex items-center justify-center shrink-0 font-bold text-xs">
+                    <div className="w-8 h-8 rounded-xl bg-cyan-500/20 text-cyan-300 flex items-center justify-center shrink-0 font-bold text-xs">
                       6
                     </div>
                     <div>
                       <h4 className="text-sm font-bold text-white mb-1">
-                        د) تصوير المستندات وتحسينها وضغطها (أوفلاين بالكامل)
+                        د) قراءة الباركود وQR Code (دعم QR والباركود الخطي - أوفلاين)
                       </h4>
                       <p className="text-xs text-slate-400 leading-relaxed">
-                        تصوير تلقائي أو يدوي لصفحات غير محدودة مع اكتشاف وتعديل حدود القص، تصحيح المنظور، تدوير 45°، تحسين الألوان وتقليل الظلال مع الحفظ المزدوج (&lt; 500 KB للصور Scan_001.. بالمعرض وللمستند Scanned_Document.pdf بالتنزيلات).
+                        قراءة رموز QR Code والباركود الخطي التقليدي عبر الكاميرا مع إطار توجيه وزر فلاش وعرض النتيجة مع أزرار النسخ وفتح الروابط وإجراء مسح جديد.
                       </p>
                     </div>
                   </div>
@@ -282,7 +299,7 @@ export default function App() {
                         هـ) البوابات القانونية الرسمية (10 مواقع)
                       </h4>
                       <p className="text-xs text-slate-400 leading-relaxed">
-                        وصول فوري مباشر لمنصات النيابة العامة ومحكمة الأسرة وبوابة مصر الرقمية ووزارة العدل وغيرها دون مغادرة التطبيق.
+                        نافذة منبثقة من عمود واحد للوصول المباشر لمنصات النيابة العامة ومحكمة الأسرة وبوابة مصر الرقمية ووزارة العدل وغيرها.
                       </p>
                     </div>
                   </div>
@@ -304,100 +321,6 @@ export default function App() {
                     </p>
                   </div>
                 </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {activeTab === 'dev_scanner' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            <div className="lg:col-span-5 flex justify-center">
-              <DevScannerSimulator />
-            </div>
-
-            <div className="lg:col-span-7 space-y-6">
-              <div className="bg-slate-900/80 border border-teal-500/30 rounded-3xl p-6 sm:p-7">
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                  <div className="flex items-center gap-2 text-teal-300 font-bold text-xs">
-                    <FlaskConical size={16} />
-                    <span>بيئة التطوير المعزولة — خدمة تصوير المستندات ضوئياً</span>
-                  </div>
-                  <span className="text-[11px] bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-2.5 py-1 rounded-full font-bold flex items-center gap-1.5">
-                    <Lock size={12} />
-                    النسخة المستقرة وملف APK الأصلي محميان 100%
-                  </span>
-                </div>
-
-                <h2 className="text-xl sm:text-2xl font-black text-white mb-3">
-                  تطبيق «ضغطة (تجريبي)» — معمل خدمة التصوير والماسح الضوئي
-                </h2>
-                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed mb-5">
-                  تعمل هذه النسخة في مسار تطوير مستقل تماماً لتجربة خدمة تصوير المستندات وتحسينها وقصها وتدويرها وضغطها لأقل من 500 KB (صور في المعرض وPDF في التنزيلات) دون أي مساس بالنسخة الأصلية المستقرة أو إعدادات الضغط الحالية.
-                </p>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
-                  <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4">
-                    <div className="text-[11px] text-slate-400 font-bold mb-1">معرف الحزمة المستقرة (محمي)</div>
-                    <div className="text-xs font-mono text-blue-300" dir="ltr">
-                      com.example.legal_file_compressor
-                    </div>
-                    <div className="text-[11px] text-slate-400 mt-1">الاسم على الهاتف: ضغطة (4 خدمات فقط)</div>
-                  </div>
-
-                  <div className="bg-slate-950/70 border border-teal-500/30 rounded-2xl p-4">
-                    <div className="text-[11px] text-teal-300 font-bold mb-1">معرف نسخة التطوير (مستقل)</div>
-                    <div className="text-xs font-mono text-teal-200" dir="ltr">
-                      com.example.legal_file_compressor.dev
-                    </div>
-                    <div className="text-[11px] text-slate-300 mt-1">الاسم على الهاتف: ضغطة (تجريبي) — تثبيت جانبي آمن</div>
-                  </div>
-                </div>
-
-                <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-2 mb-5 text-xs">
-                  <div className="font-bold text-white flex items-center gap-2">
-                    <Scan size={15} className="text-teal-400" />
-                    <span>مسارات نسخة التطوير المعزولة داخل المشروع:</span>
-                  </div>
-                  <div className="grid grid-cols-1 gap-1.5 text-[11px] text-slate-300 font-mono" dir="ltr">
-                    <div>• Flutter Dev Source: dev-scanner/flutter-app/</div>
-                    <div>• Complete Dev ZIP: public/daghta_scanner_dev_flutter.zip</div>
-                    <div>• Phone Build Guide: dev-scanner/flutter-app/BUILD_FROM_PHONE.md</div>
-                    <div>• Target Output APK: dev-scanner/apk/daghta-scanner-dev.apk</div>
-                  </div>
-                  <div className="bg-amber-950/35 border border-amber-500/30 rounded-xl p-3 mt-2 space-y-1 text-[11px] text-amber-200 leading-relaxed">
-                    <div className="font-bold text-amber-300">📱 البناء من هاتف Android فقط (بدون كمبيوتر):</div>
-                    <div>1. نزّل حزمة <span className="font-mono" dir="ltr">daghta_scanner_dev_flutter.zip</span> وفك ضغطها على هاتفك.</div>
-                    <div>2. الحزمة لا تحتوي على APK قديم وتضم كامل ملفات Gradle/Kotlin/CI وملف <span className="font-mono" dir="ltr">BUILD_FROM_PHONE.md</span>.</div>
-                    <div>3. ارفع المجلد إلى GitHub أو Codemagic من متصفح الهاتف لتشغيل البناء السحابي المجاني والحصول على <span className="font-mono" dir="ltr">daghta-scanner-dev.apk</span> مباشرة على هاتفك.</div>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3">
-                  <button
-                    onClick={handleDownloadDevZip}
-                    disabled={isDownloadingDevZip}
-                    className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white rounded-xl text-xs sm:text-sm font-bold shadow-lg shadow-teal-900/30 transition-all active:scale-95 disabled:opacity-50"
-                  >
-                    <Download size={16} />
-                    <span>
-                      {isDownloadingDevZip
-                        ? 'جاري تجهيز حزمة التطوير...'
-                        : 'تنزيل مشروع Flutter التجريبي (daghta_scanner_dev_flutter.zip)'}
-                    </span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="bg-slate-900/80 border border-slate-800 rounded-3xl p-6">
-                <h3 className="text-sm font-bold text-white mb-2 flex items-center gap-2">
-                  <ShieldCheck size={18} className="text-emerald-400" />
-                  <span>ضمان حماية خوارزميات الضغط الحالية (Zero Regression)</span>
-                </h3>
-                <ul className="text-xs text-slate-300 space-y-1.5 leading-relaxed">
-                  <li>• لم يتم تعديل أي معاملات جودة أو حدود مساحة في خدمات الضغط المستقرة (&lt; 500 KB).</li>
-                  <li>• ملفات النسخة المستقرة <span className="font-mono" dir="ltr">public/app-debug.apk</span> و<span className="font-mono" dir="ltr">APK_DOWNLOAD/app-debug.apk</span> لم تُمس نهائياً.</li>
-                  <li>• تثبيت <span className="font-mono" dir="ltr">daghta-scanner-dev.apk</span> بعد بنائه يضيف أيقونة مستقلة باسم «ضغطة (تجريبي)» بجانب التطبيق الأصلي دون استبداله.</li>
-                </ul>
               </div>
             </div>
           </div>
@@ -428,7 +351,7 @@ export default function App() {
                 <div className="bg-slate-950 p-5 rounded-2xl border border-slate-800">
                   <div className="text-orange-400 font-bold text-sm mb-2">ملف العريضة أو المذكرة (&lt; 500 KB)</div>
                   <p className="text-xs text-slate-400 leading-relaxed">
-                    الحد الأقصى لملفات PDF المرفوعة هو 500 كيلوبايت. يتم ضغط صفحات الـ PDF الناتجة عن الماسح الضوئي لتناسب الحد الأقصى دون استبعاد أي صفحة مع نافذة مشاركة وحفظ فورية.
+                    الحد الأقصى لملفات PDF المرفوعة هو 500 كيلوبايت. يتم ضغط صفحات الـ PDF بدقة متزنة لتناسب الحد الأقصى دون استبعاد أي صفحة مع نافذة حفظ وتسمية ومشاركة فورية.
                   </p>
                 </div>
 
@@ -466,8 +389,8 @@ export default function App() {
       <footer className="border-t border-slate-800/80 bg-slate-950 py-6 text-center text-xs text-slate-500">
         <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="flex flex-col items-center sm:items-start leading-tight gap-0.5">
-            <span>تصميم وتنفيذ: مصطفى فرويز المحامي</span>
             <span dir="ltr">Al-Hawai Tech</span>
+            <span dir="ltr">alhawitech@gmail.com</span>
           </div>
           <div className="flex items-center gap-4 text-[11px] text-slate-400">
             <span>تطبيق ضغطة (&lt; 500 KB)</span>

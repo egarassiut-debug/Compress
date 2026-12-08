@@ -123,6 +123,8 @@ export async function compressImageClient(
       detail: `الحجم الأصلي: ${(originalSize / 1024).toFixed(1)} KB - تم الحفظ بجودتها الكاملة الأصلية 100%`,
     });
 
+    const extMatch = file.name.match(/\.[^/.]+$/);
+    const ext = extMatch ? extMatch[0].toLowerCase() : '.jpg';
     const url = URL.createObjectURL(file);
     return {
       blob: file,
@@ -130,7 +132,7 @@ export async function compressImageClient(
       originalSize,
       compressedSize: originalSize,
       reductionPercentage: 0,
-      name: file.name,
+      name: `Daghta_img_${Date.now()}${ext}`,
     };
   }
 
@@ -264,7 +266,7 @@ export async function compressImageClient(
           originalSize,
           compressedSize,
           reductionPercentage,
-          name: file.name.replace(/\.[^/.]+$/, '') + '_compressed.jpg',
+          name: `Daghta_img_${Date.now()}.jpg`,
         });
       };
       img.src = e.target?.result as string;
@@ -315,7 +317,12 @@ export async function compressMultipleImagesClient(
       });
     });
 
-    results.push(result);
+    const extMatch = result.name.match(/\.[^/.]+$/);
+    const ext = extMatch ? extMatch[0] : '.jpg';
+    results.push({
+      ...result,
+      name: `Daghta_img_${Date.now()}_${pageNum}${ext}`,
+    });
     currentAccumulatedSize += result.compressedSize;
   }
 
@@ -530,7 +537,7 @@ export async function mergeImagesToPdfClient(
     originalSize: totalOriginalSize,
     compressedSize,
     reductionPercentage,
-    name: `merged_manzoma_${Date.now()}.pdf`,
+    name: `Daghta_merged_${Date.now()}.pdf`,
   };
 }
 
@@ -589,7 +596,7 @@ export async function compressPdfClient(
         originalSize,
         compressedSize: optimizedBlob.size,
         reductionPercentage: reduction,
-        name: file.name.replace(/\.[^/.]+$/, '') + '_optimized.pdf',
+        name: `Daghta_pdf_${Date.now()}.pdf`,
       };
     }
   } catch (err) {
@@ -771,7 +778,7 @@ export async function compressPdfClient(
       originalSize,
       compressedSize,
       reductionPercentage,
-      name: file.name.replace(/\.[^/.]+$/, '') + '_compressed.pdf',
+      name: `Daghta_pdf_${Date.now()}.pdf`,
     };
   } catch (err) {
     console.warn('Advanced PDF compression fallback:', err);
@@ -785,7 +792,7 @@ export async function compressPdfClient(
       originalSize,
       compressedSize: blob.size,
       reductionPercentage: Math.max(1, Math.round(((originalSize - blob.size) / originalSize) * 100)),
-      name: file.name.replace(/\.[^/.]+$/, '') + '_optimized.pdf',
+      name: `Daghta_pdf_${Date.now()}.pdf`,
     };
   }
 }

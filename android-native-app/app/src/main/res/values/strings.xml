@@ -11,12 +11,12 @@
     <string name="service_2_desc">تقليص العرائض والمذكرات مع الحفاظ على الأختام (&lt; 500 KB)</string>
     <string name="service_3_title">دمج الصور في ملف PDF واحد</string>
     <string name="service_3_desc">دمج أوراق المحاضر والحوافظ بدقة A4 حادة (&lt; 500 KB)</string>
-    <string name="service_4_title">تصوير المستندات وتحسينها وضغطها</string>
-    <string name="service_4_desc">تصوير تلقائي أو يدوي وقص وتحسين ألوان وحفظ صور و PDF (&lt; 500 KB)</string>
+    <string name="service_qr_title">قراءة الباركود وQR Code</string>
+    <string name="service_qr_desc">مسح رموز QR والباركود الخطي بالكاميرا مع النسخ وفتح الروابط</string>
     <string name="service_5_title">البوابات القانونية</string>
     <string name="service_5_desc">النيابة العامة ومحكمة الأسرة ومصر الرقمية (10 مواقع)</string>
     <string name="btn_share_app">مشاركة</string>
     <string name="saved_in_downloads">الصور تُحفظ تلقائياً في المعرض (Gallery)، وملفات الـ PDF في التنزيلات (Downloads).</string>
-    <string name="designer_credit">تصميم وتنفيذ: مصطفى فرويز المحامي</string>
     <string name="brand_credit">Al-Hawai Tech</string>
+    <string name="brand_email">alhawitech@gmail.com</string>
 </resources>

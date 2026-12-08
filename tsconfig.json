@@ -23,5 +23,12 @@
     },
     "allowImportingTsExtensions": true,
     "noEmit": true
-  }
+  },
+  "exclude": [
+    "node_modules",
+    "dist",
+    "Daghta_Scanner_Archive",
+    "Daghta_Launch",
+    "Daghta_Backup_PreLaunch"
+  ]
 }

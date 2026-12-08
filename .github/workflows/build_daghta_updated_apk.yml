@@ -33,14 +33,25 @@ jobs:
             yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
           fi
 
-      - name: Verify Original Native Package & Scanner Sources
+      - name: Verify Native Package, QR/Barcode & Portals Sources
         run: |
           grep -q "com.example.legal_file_compressor" android-native-app/app/build.gradle
+          grep -q "com.google.zxing:core" android-native-app/app/build.gradle
           grep -q "android.permission.CAMERA" android-native-app/app/src/main/AndroidManifest.xml
-          grep -q "DocumentScannerActivity" android-native-app/app/src/main/AndroidManifest.xml
+          grep -q "QrScannerActivity" android-native-app/app/src/main/AndroidManifest.xml
           test -f android-native-app/app/src/main/java/com/example/legal_file_compressor/MainActivity.java
-          test -f android-native-app/app/src/main/java/com/example/legal_file_compressor/DocumentScannerActivity.java
-          test -f android-native-app/app/src/main/res/layout/activity_document_scanner.xml
+          test -f android-native-app/app/src/main/java/com/example/legal_file_compressor/QrScannerActivity.java
+          grep -q "MultiFormatReader" android-native-app/app/src/main/java/com/example/legal_file_compressor/QrScannerActivity.java
+          grep -q "BarcodeFormat.QR_CODE" android-native-app/app/src/main/java/com/example/legal_file_compressor/QrScannerActivity.java
+          grep -q "BarcodeFormat.EAN_13" android-native-app/app/src/main/java/com/example/legal_file_compressor/QrScannerActivity.java
+          grep -q "BarcodeFormat.CODE_128" android-native-app/app/src/main/java/com/example/legal_file_compressor/QrScannerActivity.java
+          test -f android-native-app/app/src/main/res/layout/activity_qr_scanner.xml
+          test -f android-native-app/app/src/main/res/layout/dialog_legal_portals.xml
+          test -f android-native-app/app/src/main/res/layout/item_legal_portal_card.xml
+          test -f android-native-app/app/src/main/res/drawable/bg_portal_card.xml
+          test -f android-native-app/app/src/main/res/drawable/bg_portal_icon_box.xml
+          test -f android-native-app/app/src/main/res/drawable/bg_portal_num_circle.xml
+          grep -q "dialog_legal_portals" android-native-app/app/src/main/java/com/example/legal_file_compressor/MainActivity.java
 
       - name: Build Debug APK with Gradle
         working-directory: android-native-app
@@ -69,11 +80,15 @@ jobs:
 
               checks = {
                   "has_MainActivity_in_dex": b"MainActivity" in dex_bytes,
-                  "has_DocumentScannerActivity_in_dex": b"DocumentScannerActivity" in dex_bytes,
-                  "has_scanner_layout": "res/layout/activity_document_scanner.xml" in names,
+                  "has_QrScannerActivity_in_dex": b"QrScannerActivity" in dex_bytes,
+                  "has_MultiFormatReader_in_dex": b"MultiFormatReader" in dex_bytes,
+                  "has_BarcodeFormat_in_dex": b"BarcodeFormat" in dex_bytes,
+                  "has_qr_scanner_layout": "res/layout/activity_qr_scanner.xml" in names,
+                  "has_portals_dialog_layout": "res/layout/dialog_legal_portals.xml" in names,
+                  "has_portals_card_layout": "res/layout/item_legal_portal_card.xml" in names,
                   "has_teal_drawable": "res/drawable/bg_card_teal.xml" in names,
                   "has_CAMERA_permission": ("CAMERA" in manifest_text) or (b"CAMERA" in manifest),
-                  "has_DocumentScanner_in_manifest": ("DocumentScannerActivity" in manifest_text) or (b"DocumentScannerActivity" in manifest),
+                  "has_QrScanner_in_manifest": ("QrScannerActivity" in manifest_text) or (b"QrScannerActivity" in manifest),
               }
 
           print("APK Size (bytes):", len(data))

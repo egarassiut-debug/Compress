@@ -1,18 +1,22 @@
 package com.example.legal_file_compressor;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.ContentResolver;
 import android.content.ContentValues;
-import android.content.DialogInterface;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Rect;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.pdf.PdfRenderer;
 import android.media.ExifInterface;
 import android.media.MediaScannerConnection;
@@ -25,8 +29,19 @@ import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.os.StrictMode;
 import android.provider.MediaStore;
+import android.provider.OpenableColumns;
+import android.view.KeyEvent;
+import android.view.LayoutInflater;
 import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
+import android.widget.EditText;
+import android.widget.ImageButton;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -36,6 +51,7 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
@@ -53,35 +69,85 @@ public class MainActivity extends Activity {
     private View btnCompressImage;
     private View btnCompressPdf;
     private View btnMergePdf;
-    private View btnDocumentScanner;
+    private View btnQrScanner;
     private Button btnShareAppHeader;
     private View cardPortals;
 
-    // عناصر مربع حوار تأكيد الحفظ المركزي (3 ثوانٍ تلقائياً مع إغلاق يدوي × وفتح الملف)
+    // عناصر مربع حوار تأكيد الحفظ المركزي (3 ثوانٍ تلقائياً مع إغلاق يدوي × وتعديل الاسم وفتح الملف)
     private View layoutSaveDialogOverlay;
     private TextView tvDialogLocation;
     private TextView tvDialogSize;
+    private View layoutDialogFilenameRow;
+    private TextView tvDialogFilename;
+    private ImageButton btnDialogEditName;
+    private View layoutDialogRenameRow;
+    private EditText etDialogFilename;
+    private TextView tvDialogExt;
+    private TextView tvDialogBatchHint;
+    private Button btnDialogSaveName;
     private TextView btnDialogClose;
     private Button btnDialogOpen;
     private File lastSavedFile;
     private Uri lastSavedUri;
     private String lastSavedMime;
+    private final ArrayList<SavedResult> currentDialogResults = new ArrayList<SavedResult>();
+    private String currentDialogExt = ".pdf";
+    private boolean isEditingDialogFilename = false;
     private int activeDialogToken = 0;
     private final Handler toastHandler = new Handler(Looper.getMainLooper());
     private Runnable hideToastRunnable;
 
-    // قائمة الـ 10 مواقع القضائية الرسمية مرقمة بوضوح من 1 إلى 10
-    private final String[] portalNames = {
-        "1. بوابة النيابة العامة (خدمات العرائض والجنائي)",
-        "2. محكمة الأسرة (دعاوى الأسرة والولاية على المال)",
-        "3. منصة مصر الرقمية (التوثيق والتوكيلات)",
-        "4. بوابة وزارة العدل (إقامة الدعاوى والاستعلام)",
-        "5. محكمة النقض المصرية (الطعون والأحكام)",
-        "6. مجلس الدولة المصري (محاكم القضاء الإداري)",
-        "7. المحكمة الدستورية العليا (الأحكام الدستورية)",
-        "8. نقابة المحامين المصرية (الخدمات النقابية)",
-        "9. الشهر العقاري والتوثيق (حجز المواعيد والمعاملات)",
-        "10. نيابات المرور الإلكترونية (تظلمات المخالفات)"
+    // قائمة الـ 10 مواقع القضائية الرسمية مرقمة بوضوح من 1 إلى 10 بنفس الترتيب والروابط
+    private final String[] portalTitles = {
+        "بوابة النيابة العامة",
+        "محكمة الأسرة",
+        "منصة مصر الرقمية",
+        "بوابة وزارة العدل",
+        "محكمة النقض المصرية",
+        "مجلس الدولة المصري",
+        "المحكمة الدستورية العليا",
+        "نقابة المحامين المصرية",
+        "الشهر العقاري والتوثيق",
+        "نيابات المرور الإلكترونية"
+    };
+
+    private final String[] portalDescs = {
+        "خدمات العرائض والجنائي",
+        "دعاوى الأسرة والولاية على المال",
+        "التوثيق والتوكيلات",
+        "إقامة الدعاوى والاستعلام",
+        "الطعون والأحكام",
+        "محاكم القضاء الإداري",
+        "الأحكام الدستورية",
+        "الخدمات النقابية",
+        "حجز المواعيد والمعاملات",
+        "تظلمات المخالفات"
+    };
+
+    private final int[] portalIcons = {
+        R.drawable.ic_portal_gavel,
+        R.drawable.ic_portal_family,
+        R.drawable.ic_portal_doc,
+        R.drawable.ic_portal_scale,
+        R.drawable.ic_portal_court,
+        R.drawable.ic_portal_scroll,
+        R.drawable.ic_portal_court,
+        R.drawable.ic_portal_award,
+        R.drawable.ic_portal_notary,
+        R.drawable.ic_portal_car
+    };
+
+    private final String[] portalBadgeColors = {
+        "#2B5B84",
+        "#1D5F75",
+        "#B85A2A",
+        "#2B5B84",
+        "#5E467A",
+        "#2E7457",
+        "#5E467A",
+        "#2B5B84",
+        "#1D5F75",
+        "#B85A2A"
     };
 
     private final String[] portalUrls = {
@@ -119,7 +185,7 @@ public class MainActivity extends Activity {
         btnCompressImage = findViewById(R.id.btn_compress_image);
         btnCompressPdf = findViewById(R.id.btn_compress_pdf);
         btnMergePdf = findViewById(R.id.btn_merge_pdf);
-        btnDocumentScanner = findViewById(R.id.btn_document_scanner);
+        btnQrScanner = findViewById(R.id.btn_qr_scanner);
         btnShareAppHeader = (Button) findViewById(R.id.btn_share_app_header);
         cardPortals = findViewById(R.id.card_portals);
 
@@ -127,6 +193,14 @@ public class MainActivity extends Activity {
         layoutSaveDialogOverlay = findViewById(R.id.layout_save_dialog_overlay);
         tvDialogLocation = (TextView) findViewById(R.id.tv_dialog_location);
         tvDialogSize = (TextView) findViewById(R.id.tv_dialog_size);
+        layoutDialogFilenameRow = findViewById(R.id.layout_dialog_filename_row);
+        tvDialogFilename = (TextView) findViewById(R.id.tv_dialog_filename);
+        btnDialogEditName = (ImageButton) findViewById(R.id.btn_dialog_edit_name);
+        layoutDialogRenameRow = findViewById(R.id.layout_dialog_rename_row);
+        etDialogFilename = (EditText) findViewById(R.id.et_dialog_filename);
+        tvDialogExt = (TextView) findViewById(R.id.tv_dialog_ext);
+        tvDialogBatchHint = (TextView) findViewById(R.id.tv_dialog_batch_hint);
+        btnDialogSaveName = (Button) findViewById(R.id.btn_dialog_save_name);
         btnDialogClose = (TextView) findViewById(R.id.btn_dialog_close);
         btnDialogOpen = (Button) findViewById(R.id.btn_dialog_open);
 
@@ -178,12 +252,12 @@ public class MainActivity extends Activity {
             });
         }
 
-        // 4. تصوير المستندات وتحسينها وضغطها (شاشة المسح الضوئي أوفلاين)
-        if (btnDocumentScanner != null) {
-            btnDocumentScanner.setOnClickListener(new View.OnClickListener() {
+        // 4. قراءة الباركود وQR Code عبر الكاميرا
+        if (btnQrScanner != null) {
+            btnQrScanner.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    startActivity(new Intent(MainActivity.this, DocumentScannerActivity.class));
+                    startActivity(new Intent(MainActivity.this, QrScannerActivity.class));
                 }
             });
         }
@@ -237,30 +311,71 @@ public class MainActivity extends Activity {
             + "• فتح فوري بدون تسجيل دخول وبدون إعلانات\n"
             + "• ضغط عدة صور دفعة واحدة لأقل من 500 KB وحفظها في المعرض مباشرة\n"
             + "• ضغط ودمج الـ PDF لأقل من 500 KB مع الحفاظ المطلق على الجودة والألوان والأختام\n\n"
-            + "تصميم وتنفيذ: مصطفى فرويز المحامي\n"
-            + "Al-Hawai Tech";
+            + "Al-Hawai Tech\n"
+            + "alhawitech@gmail.com";
         shareIntent.putExtra(Intent.EXTRA_TEXT, shareBody);
         startActivity(Intent.createChooser(shareIntent, "مشاركة التطبيق مع الزملاء المحامين عبر:"));
     }
 
     private void showPortalsDialog() {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setTitle("مواقع النيابة ومحكمة الأسرة ومصر الرقمية (1 إلى 10)");
-        builder.setItems(portalNames, new DialogInterface.OnClickListener() {
-            @Override
-            public void onClick(DialogInterface dialog, int which) {
-                if (which >= 0 && which < portalUrls.length) {
+        final Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        View root = LayoutInflater.from(this).inflate(R.layout.dialog_legal_portals, null);
+        dialog.setContentView(root);
+
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            int screenW = getResources().getDisplayMetrics().widthPixels;
+            int marginPx = Math.round(24 * getResources().getDisplayMetrics().density);
+            dialog.getWindow().setLayout(Math.max(280, screenW - marginPx), WindowManager.LayoutParams.WRAP_CONTENT);
+        }
+
+        LinearLayout listContainer = (LinearLayout) root.findViewById(R.id.layout_portals_list);
+        Button btnClose = (Button) root.findViewById(R.id.btn_portals_close);
+        LayoutInflater inflater = LayoutInflater.from(this);
+
+        for (int i = 0; i < portalTitles.length; i++) {
+            final int idx = i;
+            View card = inflater.inflate(R.layout.item_legal_portal_card, listContainer, false);
+            TextView tvNum = (TextView) card.findViewById(R.id.tv_portal_num);
+            ImageView ivIcon = (ImageView) card.findViewById(R.id.iv_portal_icon);
+            TextView tvTitle = (TextView) card.findViewById(R.id.tv_portal_title);
+            TextView tvDesc = (TextView) card.findViewById(R.id.tv_portal_desc);
+
+            tvNum.setText(String.valueOf(i + 1));
+            GradientDrawable badgeBg = new GradientDrawable();
+            badgeBg.setShape(GradientDrawable.OVAL);
+            badgeBg.setColor(Color.parseColor(portalBadgeColors[i]));
+            tvNum.setBackground(badgeBg);
+
+            ivIcon.setImageResource(portalIcons[i]);
+            tvTitle.setText(portalTitles[i]);
+            tvDesc.setText(portalDescs[i]);
+
+            card.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
                     try {
-                        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(portalUrls[which]));
+                        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(portalUrls[idx]));
                         startActivity(intent);
+                        dialog.dismiss();
                     } catch (Exception e) {
                         Toast.makeText(MainActivity.this, "تعذر فتح الموقع: " + e.getMessage(), Toast.LENGTH_SHORT).show();
                     }
                 }
+            });
+
+            listContainer.addView(card);
+        }
+
+        btnClose.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dialog.dismiss();
             }
         });
-        builder.setNegativeButton("إغلاق", null);
-        builder.show();
+
+        dialog.show();
     }
 
     @Override
@@ -412,19 +527,21 @@ public class MainActivity extends Activity {
         final int total = uris.size();
         long totalBytesSaved = 0;
         SavedResult mostRecent = null;
+        final ArrayList<SavedResult> savedBatch = new ArrayList<SavedResult>();
 
         int targetLimit = Math.min(UNIFIED_STRICT_BYTES, Math.round(getTargetImageKb() * 1024 * 0.97f));
 
         for (int i = 0; i < total; i++) {
             Uri uri = uris.get(i);
             byte[] rawBytes = readAllBytesFromUri(uri);
-            String outName = "manzoma_img_" + System.currentTimeMillis() + "_" + (i + 1) + ".jpg";
+            String outName = "Daghta_img_" + System.currentTimeMillis() + "_" + (i + 1) + ".jpg";
 
             // 1. Zero Data Loss: إذا كان الملف بالفعل أقل من 485 KB نحفظه مباشرة بجودته الأصلية 100%
             if (rawBytes.length <= targetLimit) {
                 SavedResult res = saveImageToPhoneGallery(rawBytes, outName);
                 totalBytesSaved += res.sizeBytes;
                 mostRecent = res;
+                savedBatch.add(res);
                 continue;
             }
 
@@ -464,12 +581,12 @@ public class MainActivity extends Activity {
             SavedResult res = saveImageToPhoneGallery(finalBytes, outName);
             totalBytesSaved += res.sizeBytes;
             mostRecent = res;
+            savedBatch.add(res);
         }
 
         if (mostRecent != null) {
             final long finalKb = Math.max(1, mostRecent.sizeBytes / 1024);
             final long totalKb = Math.max(1, totalBytesSaved / 1024);
-            final SavedResult uiResult = mostRecent;
 
             runOnUiThread(new Runnable() {
                 @Override
@@ -482,7 +599,7 @@ public class MainActivity extends Activity {
                     String toastMsg = total == 1
                         ? "(تم الحفظ - الحجم: " + finalKb + " KB)"
                         : "(تم حفظ " + total + " صور - إجمالي: " + totalKb + " KB)";
-                    showSmartToast(toastMsg, uiResult, "image/jpeg");
+                    showSmartToastWithResults(toastMsg, savedBatch, "image/jpeg");
                 }
             });
         }
@@ -625,7 +742,7 @@ public class MainActivity extends Activity {
             if (b != null && !b.isRecycled()) b.recycle();
         }
 
-        final SavedResult saved = saveBytesToStorage(pdfBytes, "manzoma_merged", ".pdf", "application/pdf");
+        final SavedResult saved = saveBytesToStorage(pdfBytes, "Daghta_merged", ".pdf", "application/pdf");
         final long finalKb = Math.max(1, saved.sizeBytes / 1024);
 
         runOnUiThread(new Runnable() {
@@ -708,7 +825,7 @@ public class MainActivity extends Activity {
             }
         }
 
-        final SavedResult saved = saveBytesToStorage(finalPdfBytes, "manzoma_pdf", ".pdf", "application/pdf");
+        final SavedResult saved = saveBytesToStorage(finalPdfBytes, "Daghta_pdf", ".pdf", "application/pdf");
         final long finalKb = Math.max(1, saved.sizeBytes / 1024);
 
         runOnUiThread(new Runnable() {
@@ -720,43 +837,115 @@ public class MainActivity extends Activity {
         });
     }
 
-    // ==================== مربع حوار تأكيد الحفظ المركزي (3 ثوانٍ مع × وفتح الملف) ====================
-    private void dismissSaveConfirmationDialog() {
+    // ==================== مربع حوار تأكيد الحفظ المركزي (3 ثوانٍ مع × وتعديل الاسم وفتح الملف) ====================
+    private void cancelAutoHideTimer() {
         activeDialogToken++;
         if (hideToastRunnable != null) {
             toastHandler.removeCallbacks(hideToastRunnable);
             hideToastRunnable = null;
         }
+    }
+
+    private void hideKeyboardFromDialog() {
+        try {
+            if (etDialogFilename != null) {
+                InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (imm != null) {
+                    imm.hideSoftInputFromWindow(etDialogFilename.getWindowToken(), 0);
+                }
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void dismissSaveConfirmationDialog() {
+        cancelAutoHideTimer();
+        isEditingDialogFilename = false;
+        hideKeyboardFromDialog();
         if (layoutSaveDialogOverlay != null && layoutSaveDialogOverlay.getVisibility() == View.VISIBLE) {
             layoutSaveDialogOverlay.setVisibility(View.GONE);
         }
     }
 
     private void showSmartToast(String message, final SavedResult saved, final String mimeType) {
-        // التأكد من نجاح الحفظ فعلياً قبل عرض مربع حوار النجاح
         if (saved == null) return;
-        boolean hasContentUri = saved.contentUri != null;
-        boolean hasSavedFile = saved.file != null && saved.file.exists() && saved.file.length() > 0;
-        if (!hasContentUri && !hasSavedFile) return;
+        showSmartToastWithResults(message, Collections.singletonList(saved), mimeType);
+    }
 
-        lastSavedFile = saved.file;
-        lastSavedUri = saved.contentUri;
+    private void showSmartToastWithResults(String message, List<SavedResult> results, final String mimeType) {
+        if (results == null || results.isEmpty()) return;
+
+        currentDialogResults.clear();
+        for (SavedResult r : results) {
+            if (r == null) continue;
+            boolean hasContentUri = r.contentUri != null;
+            boolean hasSavedFile = r.file != null && r.file.exists() && r.file.length() > 0;
+            if (hasContentUri || hasSavedFile) {
+                currentDialogResults.add(r);
+            }
+        }
+        if (currentDialogResults.isEmpty()) return;
+
+        SavedResult latest = currentDialogResults.get(currentDialogResults.size() - 1);
+        lastSavedFile = latest.file;
+        lastSavedUri = latest.contentUri;
         lastSavedMime = mimeType;
 
         final boolean isImage = mimeType != null && mimeType.startsWith("image/");
+        String rawName = latest.displayName != null ? latest.displayName : (isImage ? "Daghta_img.jpg" : "Daghta_doc.pdf");
+        int dotIdx = rawName.lastIndexOf('.');
+        currentDialogExt = dotIdx > 0 ? rawName.substring(dotIdx) : (isImage ? ".jpg" : ".pdf");
+
         final String locationText = isImage
             ? "تم الحفظ في الاستوديو بنجاح"
             : "تم الحفظ في مجلد التنزيلات (Downloads) بنجاح";
 
         tvDialogLocation.setText(locationText);
-        tvDialogSize.setText(message != null ? message : ("(الحجم: " + Math.max(1, saved.sizeBytes / 1024) + " KB)"));
+        tvDialogSize.setText(message != null ? message : ("(الحجم: " + Math.max(1, latest.sizeBytes / 1024) + " KB)"));
 
+        isEditingDialogFilename = false;
+        updateDialogFilenamePreview();
+        layoutDialogFilenameRow.setVisibility(View.VISIBLE);
+        layoutDialogRenameRow.setVisibility(View.GONE);
+        btnDialogSaveName.setVisibility(View.GONE);
+
+        cancelAutoHideTimer();
         final int dialogToken = ++activeDialogToken;
 
-        if (hideToastRunnable != null) {
-            toastHandler.removeCallbacks(hideToastRunnable);
-            hideToastRunnable = null;
-        }
+        View.OnClickListener enterEditClick = new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                enterDialogRenameMode();
+            }
+        };
+        btnDialogEditName.setOnClickListener(enterEditClick);
+        tvDialogFilename.setOnClickListener(enterEditClick);
+
+        etDialogFilename.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                if (hasFocus) {
+                    cancelAutoHideTimer();
+                }
+            }
+        });
+
+        etDialogFilename.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            @Override
+            public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
+                if (actionId == EditorInfo.IME_ACTION_DONE) {
+                    confirmRenameAndSave();
+                    return true;
+                }
+                return false;
+            }
+        });
+
+        btnDialogSaveName.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                confirmRenameAndSave();
+            }
+        });
 
         btnDialogClose.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -785,7 +974,7 @@ public class MainActivity extends Activity {
         hideToastRunnable = new Runnable() {
             @Override
             public void run() {
-                if (dialogToken == activeDialogToken && layoutSaveDialogOverlay != null) {
+                if (!isEditingDialogFilename && dialogToken == activeDialogToken && layoutSaveDialogOverlay != null) {
                     layoutSaveDialogOverlay.setVisibility(View.GONE);
                 }
             }
@@ -793,6 +982,187 @@ public class MainActivity extends Activity {
 
         // يختفي تلقائياً خلال 3 ثوانٍ إذا لم يتفاعل المستخدم
         toastHandler.postDelayed(hideToastRunnable, 3000);
+    }
+
+    private void updateDialogFilenamePreview() {
+        if (currentDialogResults.isEmpty() || tvDialogFilename == null) return;
+        SavedResult first = currentDialogResults.get(0);
+        String name = first.displayName != null ? first.displayName : "";
+        if (currentDialogResults.size() > 1) {
+            tvDialogFilename.setText(name + " (+" + (currentDialogResults.size() - 1) + ")");
+        } else {
+            tvDialogFilename.setText(name);
+        }
+    }
+
+    private void enterDialogRenameMode() {
+        if (currentDialogResults.isEmpty()) return;
+        isEditingDialogFilename = true;
+        cancelAutoHideTimer();
+
+        SavedResult first = currentDialogResults.get(0);
+        String name = first.displayName != null ? first.displayName : ("Daghta" + currentDialogExt);
+        int dotIdx = name.lastIndexOf('.');
+        String base = dotIdx > 0 ? name.substring(0, dotIdx) : name;
+        if (currentDialogResults.size() > 1 && base.endsWith("_1")) {
+            base = base.substring(0, base.length() - 2);
+        }
+
+        tvDialogExt.setText(currentDialogExt);
+        etDialogFilename.setText(base);
+        etDialogFilename.setSelection(base.length());
+
+        if (currentDialogResults.size() > 1) {
+            tvDialogBatchHint.setText("سيتم حفظ " + currentDialogResults.size() + " صور بنفس الاسم مع الترقيم التلقائي (_1، _2...)");
+            tvDialogBatchHint.setVisibility(View.VISIBLE);
+        } else {
+            tvDialogBatchHint.setVisibility(View.GONE);
+        }
+
+        layoutDialogFilenameRow.setVisibility(View.GONE);
+        layoutDialogRenameRow.setVisibility(View.VISIBLE);
+        btnDialogSaveName.setVisibility(View.VISIBLE);
+
+        etDialogFilename.requestFocus();
+        try {
+            InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                imm.showSoftInput(etDialogFilename, InputMethodManager.SHOW_IMPLICIT);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void confirmRenameAndSave() {
+        if (currentDialogResults.isEmpty()) return;
+        cancelAutoHideTimer();
+
+        String rawInput = etDialogFilename.getText() != null ? etDialogFilename.getText().toString().trim() : "";
+        if (rawInput.toLowerCase(Locale.US).endsWith(currentDialogExt.toLowerCase(Locale.US))) {
+            rawInput = rawInput.substring(0, rawInput.length() - currentDialogExt.length()).trim();
+        }
+        String sanitized = rawInput.replaceAll("[\\\\/:*?\"<>|\\r\\n]+", "_");
+        sanitized = sanitized.replaceAll("^\\.+|\\.+$", "").trim();
+
+        if (sanitized.isEmpty()) {
+            Toast.makeText(this, "يرجى إدخال اسم صالح للملف", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        int total = currentDialogResults.size();
+        int renamedCount = 0;
+        for (int i = 0; i < total; i++) {
+            SavedResult item = currentDialogResults.get(i);
+            String targetFullName = (total == 1)
+                ? (sanitized + currentDialogExt)
+                : (sanitized + "_" + (i + 1) + currentDialogExt);
+            if (renameSavedResultInPlace(item, targetFullName, currentDialogExt)) {
+                renamedCount++;
+            }
+        }
+
+        SavedResult latest = currentDialogResults.get(total - 1);
+        lastSavedFile = latest.file;
+        lastSavedUri = latest.contentUri;
+
+        hideKeyboardFromDialog();
+        isEditingDialogFilename = false;
+        updateDialogFilenamePreview();
+        layoutDialogRenameRow.setVisibility(View.GONE);
+        btnDialogSaveName.setVisibility(View.GONE);
+        layoutDialogFilenameRow.setVisibility(View.VISIBLE);
+
+        if (renamedCount == total) {
+            String savedName = latest.displayName != null ? latest.displayName : (sanitized + currentDialogExt);
+            tvStatus.setText("✅ تم الحفظ بالاسم الجديد: " + savedName);
+            Toast.makeText(this, "تم الحفظ بالاسم: " + savedName, Toast.LENGTH_SHORT).show();
+        } else if (renamedCount > 0) {
+            Toast.makeText(this, "تم تحديث اسم " + renamedCount + " من أصل " + total + " ملفات دون فقدان أي ملف", Toast.LENGTH_SHORT).show();
+        } else {
+            Toast.makeText(this, "تم الاحتفاظ بالملف الأصلي بأمان دون تغيير", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private boolean renameSavedResultInPlace(SavedResult item, String newFullName, String extension) {
+        if (item == null || newFullName == null || newFullName.isEmpty()) return false;
+
+        // 1. إعادة التسمية المباشرة في MediaStore بدون إنشاء أي نسخة مكررة أو حذف الأصل
+        if (item.contentUri != null) {
+            if (newFullName.equals(item.displayName)) {
+                return true;
+            }
+            try {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.MediaColumns.DISPLAY_NAME, newFullName);
+                int updated = getContentResolver().update(item.contentUri, values, null, null);
+                if (updated > 0) {
+                    String actualName = queryDisplayNameFromUri(item.contentUri);
+                    item.displayName = (actualName != null && !actualName.isEmpty()) ? actualName : newFullName;
+                    return true;
+                }
+            } catch (Exception ignored) {
+                return false;
+            }
+            return false;
+        }
+
+        // 2. إعادة التسمية الذرية للملف المحلي (File.renameTo) دون تكرار ودون حذف الأصل عند الفشل
+        if (item.file != null && item.file.exists()) {
+            if (newFullName.equals(item.file.getName())) {
+                item.displayName = newFullName;
+                return true;
+            }
+            File parent = item.file.getParentFile();
+            if (parent == null) return false;
+
+            File target = new File(parent, newFullName);
+            if (target.exists() && !target.equals(item.file)) {
+                String stem = newFullName.endsWith(extension)
+                    ? newFullName.substring(0, newFullName.length() - extension.length())
+                    : newFullName;
+                int counter = 1;
+                while (target.exists() && counter < 100) {
+                    target = new File(parent, stem + "_" + counter + extension);
+                    counter++;
+                }
+            }
+
+            String oldPath = item.file.getAbsolutePath();
+            boolean renamed = item.file.renameTo(target);
+            if (renamed && target.exists() && target.length() > 0) {
+                item.file = target;
+                item.displayName = target.getName();
+                try {
+                    MediaScannerConnection.scanFile(
+                        this,
+                        new String[]{ oldPath, target.getAbsolutePath() },
+                        new String[]{ lastSavedMime, lastSavedMime },
+                        null
+                    );
+                } catch (Exception ignored) {}
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private String queryDisplayNameFromUri(Uri uri) {
+        if (uri == null) return null;
+        Cursor cursor = null;
+        try {
+            cursor = getContentResolver().query(uri, new String[]{ OpenableColumns.DISPLAY_NAME }, null, null, null);
+            if (cursor != null && cursor.moveToFirst()) {
+                int idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (idx >= 0) {
+                    return cursor.getString(idx);
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (cursor != null) {
+                try { cursor.close(); } catch (Exception ignored) {}
+            }
+        }
+        return null;
     }
 
     // فتح الملف فوراً بواسطة مشغل المستندات أو الصور

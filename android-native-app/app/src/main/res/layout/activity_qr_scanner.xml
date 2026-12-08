@@ -1,0 +1,285 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:layoutDirection="rtl"
+    android:background="#09183B">
+
+    <!-- الشريط العلوي -->
+    <LinearLayout
+        android:id="@+id/qr_top_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_alignParentTop="true"
+        android:background="#0F2557"
+        android:orientation="vertical"
+        android:elevation="4dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingLeft="12dp"
+            android:paddingRight="12dp"
+            android:paddingTop="10dp"
+            android:paddingBottom="10dp">
+
+            <Button
+                android:id="@+id/btn_qr_back"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:minWidth="64dp"
+                android:text="رجوع"
+                android:textColor="#0F2557"
+                android:background="@drawable/bg_share_button"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:paddingLeft="10dp"
+                android:paddingRight="10dp" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:paddingLeft="10dp"
+                android:paddingRight="10dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/service_qr_title"
+                    android:textColor="#FFFFFF"
+                    android:textSize="15.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="دعم QR Code والباركود الخطي (أوفلاين)"
+                    android:textColor="#FDE047"
+                    android:textSize="10.5sp" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/btn_qr_flash"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:minWidth="68dp"
+                android:text="فلاش: إيقاف"
+                android:textColor="#FFFFFF"
+                android:background="@drawable/bg_qr_flash_btn"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:paddingLeft="10dp"
+                android:paddingRight="10dp" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1.5dp"
+            android:background="#D4AF37" />
+    </LinearLayout>
+
+    <!-- منطقة الكاميرا وإطار توجيه رمز QR -->
+    <FrameLayout
+        android:id="@+id/qr_camera_stage"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_below="@id/qr_top_bar"
+        android:background="#000000">
+
+        <SurfaceView
+            android:id="@+id/qr_surface_view"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <!-- إطار توجيه واضح لرموز QR والباركود الخطي -->
+        <LinearLayout
+            android:id="@+id/qr_guide_overlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="24dp">
+
+            <FrameLayout
+                android:layout_width="264dp"
+                android:layout_height="208dp"
+                android:background="@drawable/bg_mascot_frame">
+
+                <View
+                    android:layout_width="252dp"
+                    android:layout_height="196dp"
+                    android:layout_gravity="center"
+                    android:background="#1A1D5F75" />
+
+                <View
+                    android:layout_width="228dp"
+                    android:layout_height="2dp"
+                    android:layout_gravity="center"
+                    android:background="#99FDE047" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/tv_qr_hint"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:background="@drawable/bg_toast_navy"
+                android:paddingLeft="14dp"
+                android:paddingRight="14dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:text="وجّه الكاميرا نحو رمز QR أو الباركود الخطي لقراءته تلقائياً"
+                android:textColor="#FFFFFF"
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- لوحة طلب إذن الكاميرا عند الرفض -->
+        <LinearLayout
+            android:id="@+id/qr_permission_panel"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#F209183B"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="24dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:text="يرجى السماح بإذن الكاميرا لتشغيل قارئ رمز QR"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btn_qr_grant_perm"
+                android:layout_width="wrap_content"
+                android:layout_height="42dp"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/bg_dialog_save_btn"
+                android:paddingLeft="20dp"
+                android:paddingRight="20dp"
+                android:text="منح إذن الكاميرا"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- بطاقة عرض النتيجة المستخرجة وزر النسخ -->
+        <FrameLayout
+            android:id="@+id/qr_result_overlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#8009183B"
+            android:clickable="true"
+            android:focusable="true"
+            android:padding="18dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_save_dialog"
+                android:elevation="12dp"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <ImageView
+                    android:layout_width="42dp"
+                    android:layout_height="42dp"
+                    android:layout_gravity="center_horizontal"
+                    android:src="@drawable/ic_check_circle_emerald"
+                    android:contentDescription="@null" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center"
+                    android:text="تمت قراءة الرمز بنجاح"
+                    android:textColor="#0F2557"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tv_qr_kind"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:gravity="center"
+                    android:text="QR Code"
+                    android:textColor="#1D5F75"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold" />
+
+                <ScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="130dp"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_dialog_filename_box"
+                    android:padding="10dp">
+
+                    <TextView
+                        android:id="@+id/tv_qr_result_text"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textColor="#0F172A"
+                        android:textSize="13sp"
+                        android:textIsSelectable="true"
+                        android:lineSpacingExtra="2dp" />
+                </ScrollView>
+
+                <Button
+                    android:id="@+id/btn_qr_open_url"
+                    android:layout_width="match_parent"
+                    android:layout_height="40dp"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_qr_open_btn"
+                    android:text="فتح الرابط ↗"
+                    android:textColor="#FFFFFF"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btn_qr_copy"
+                        android:layout_width="0dp"
+                        android:layout_height="42dp"
+                        android:layout_weight="1"
+                        android:layout_marginEnd="6dp"
+                        android:background="@drawable/bg_dialog_open_btn"
+                        android:text="نسخ"
+                        android:textColor="#FFFFFF"
+                        android:textSize="13.5sp"
+                        android:textStyle="bold" />
+
+                    <Button
+                        android:id="@+id/btn_qr_rescan"
+                        android:layout_width="0dp"
+                        android:layout_height="42dp"
+                        android:layout_weight="1"
+                        android:layout_marginStart="6dp"
+                        android:background="@drawable/bg_dialog_save_btn"
+                        android:text="مسح جديد"
+                        android:textColor="#FFFFFF"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+        </FrameLayout>
+    </FrameLayout>
+</RelativeLayout>

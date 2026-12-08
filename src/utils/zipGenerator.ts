@@ -1,279 +1,165 @@
 import JSZip from 'jszip';
-import { FLUTTER_PROJECT_FILES } from '../types/flutterCode';
-import { FLUTTER_SCANNER_DEV_FILES } from '../types/flutterScannerDevCode';
+import {
+  ANDROID_NATIVE_BINARY_ASSETS,
+  ANDROID_NATIVE_SOURCE_FILES,
+} from './androidNativeProject';
 
-export async function downloadFlutterProjectZip(): Promise<void> {
-  const zip = new JSZip();
-  const root = zip.folder('legal_file_compressor');
-  if (!root) return;
+export const NEW_APK_DOWNLOAD_PATH = '/daghta-updated.apk';
+export const NEW_APK_FILENAME = 'daghta-updated.apk';
 
-  // إضافة ملفات المشروع
-  for (const file of FLUTTER_PROJECT_FILES) {
-    root.file(file.path, file.content);
-  }
+export interface UpdatedApkStatus {
+  available: boolean;
+  sizeBytes?: number;
+}
 
-  // تضمين الأصول الرسمية لتطبيق «ضغطة» (الصورة المرفقة + Adaptive Icons لجميع الكثافات)
-  const assetFetches: Array<{ url: string; targetPath: string }> = [
-    {
-      url: '/assets/brand/ic_launcher_foreground.png',
-      targetPath: 'assets/images/welcome_logo.png',
-    },
-    {
-      url: '/assets/brand/ic_launcher_foreground.png',
-      targetPath: 'android/app/src/main/res/drawable/ic_launcher_foreground.png',
-    },
-    ...(['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi'] as const).flatMap((density) => [
-      {
-        url: `/assets/brand/mipmap-${density}/ic_launcher.png`,
-        targetPath: `android/app/src/main/res/mipmap-${density}/ic_launcher.png`,
-      },
-      {
-        url: `/assets/brand/mipmap-${density}/ic_launcher_round.png`,
-        targetPath: `android/app/src/main/res/mipmap-${density}/ic_launcher_round.png`,
-      },
-    ]),
-  ];
-
-  await Promise.all(
-    assetFetches.map(async ({ url, targetPath }) => {
-      try {
-        const res = await fetch(url);
-        if (res.ok) {
-          root.file(targetPath, await res.arrayBuffer());
-        }
-      } catch (err) {
-        console.warn(`Could not fetch ${url} for ZIP:`, err);
-      }
-    }),
-  );
-
-  // إضافة ملفات Adaptive Icon XML لأندرويد 8.0+ (API 26+)
-  root.file(
-    'android/app/src/main/res/drawable/ic_launcher_background.xml',
-    `<?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <solid android:color="#060E24" />
-</shape>
-`,
-  );
-
-  const adaptiveXml = `<?xml version="1.0" encoding="utf-8"?>
-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@drawable/ic_launcher_background" />
-    <foreground android:drawable="@drawable/ic_launcher_foreground" />
-</adaptive-icon>
-`;
-  root.file('android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml', adaptiveXml);
-  root.file('android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml', adaptiveXml);
-
-  // محاولة تضمين ملف الـ APK الحقيقي والمترجم داخل الـ ZIP
+/**
+ * التحقق الفعلي من توفر ملف APK الجديد المبني والمعتمد (daghta-updated.apk)
+ * مع ضمان عدم قبول استجابة HTML البديلة (SPA fallback) أو ملف app-debug.apk القديم.
+ */
+export async function checkUpdatedApkStatus(): Promise<UpdatedApkStatus> {
   try {
-    const apkResponse = await fetch(`/app-debug.apk?v=3.2.0&t=${Date.now()}`, { cache: 'no-store' });
-    if (apkResponse.ok) {
-      const apkBuffer = await apkResponse.arrayBuffer();
-      // تضمين الـ APK حصرياً في مجلد APK_DOWNLOAD المباشر داخل الـ ZIP
-      const apkDownloadFolder = root.folder('APK_DOWNLOAD');
-      if (apkDownloadFolder) {
-        apkDownloadFolder.file('app-debug.apk', apkBuffer);
-      }
+    const cacheBuster = `t=${Date.now()}`;
+    const headRes = await fetch(`${NEW_APK_DOWNLOAD_PATH}?${cacheBuster}`, {
+      method: 'HEAD',
+      cache: 'no-store',
+    });
+    if (!headRes.ok) {
+      return { available: false };
     }
-  } catch (err) {
-    console.warn('Could not fetch app-debug.apk for ZIP bundling:', err);
+
+    const contentType = (headRes.headers.get('content-type') || '').toLowerCase();
+    if (contentType.includes('text/html') || contentType.includes('application/json')) {
+      return { available: false };
+    }
+
+    const contentLengthHeader = headRes.headers.get('content-length');
+    const parsedLength = contentLengthHeader ? Number(contentLengthHeader) : undefined;
+
+    const rangeRes = await fetch(`${NEW_APK_DOWNLOAD_PATH}?${cacheBuster}`, {
+      method: 'GET',
+      headers: { Range: 'bytes=0-3' },
+      cache: 'no-store',
+    });
+    if (!rangeRes.ok) {
+      return { available: false };
+    }
+
+    const rangeContentType = (rangeRes.headers.get('content-type') || '').toLowerCase();
+    if (rangeContentType.includes('text/html')) {
+      return { available: false };
+    }
+
+    const buf = await rangeRes.arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    const isApkZipHeader =
+      bytes.length >= 4 &&
+      bytes[0] === 0x50 &&
+      bytes[1] === 0x4b &&
+      bytes[2] === 0x03 &&
+      bytes[3] === 0x04;
+
+    if (!isApkZipHeader) {
+      return { available: false };
+    }
+
+    return {
+      available: true,
+      sizeBytes:
+        typeof parsedLength === 'number' && Number.isFinite(parsedLength) && parsedLength > 0
+          ? parsedLength
+          : undefined,
+    };
+  } catch {
+    return { available: false };
+  }
+}
+
+/**
+ * تنزيل ملف البناء الجديد (daghta-updated.apk) فقط بعد إنتاجه واعتماده.
+ * لا يسمح بتنزيل أي نسخة APK قديمة كبديل.
+ */
+export async function downloadUpdatedApk(): Promise<boolean> {
+  const status = await checkUpdatedApkStatus();
+  if (!status.available) {
+    return false;
   }
 
-  // إضافة build.gradle
-  root.file('android/app/build.gradle', `plugins {
-    id "com.android.application"
-    id "kotlin-android"
-    id "dev.flutter.flutter-gradle-plugin"
-}
-
-android {
-    namespace = "com.example.legal_file_compressor"
-    compileSdk = 34
-    ndkVersion = flutter.ndkVersion
-
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_1_8
-        targetCompatibility = JavaVersion.VERSION_1_8
-    }
-
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_1_8
-    }
-
-    defaultConfig {
-        applicationId = "com.example.legal_file_compressor"
-        minSdk = 21
-        targetSdk = 34
-        versionCode = flutter.versionCode
-        versionName = flutter.versionName
-        multiDexEnabled = true
-    }
-
-    buildTypes {
-        release {
-            signingConfig = signingConfigs.debug
-            minifyEnabled = false
-            shrinkResources = false
-        }
-    }
-}
-
-flutter {
-    source = "../.."
-}
-
-dependencies {
-    implementation 'androidx.multidex:multidex:2.0.1'
-}
-`);
-
-  // إضافة README.md إرشادي متكامل باللغة العربية
-  root.file('README.md', `# تطبيق «ضغطة» — تصغير حجم الصور والـ PDF للمنظومة
-
-تطبيق أندرويد خدمي متكامل مخصص للسادة المحامين لتسهيل التعامل مع منصات النيابة العامة وبوابة مصر الرقمية والمحاكم.
-
-## 📦 ملف التطبيق الجاهز للتثبيت (Real Android Debug APK):
-- تم تضمين ملف الـ APK المترجم والموقّع رسمياً حصرياً داخل مجلد \`APK_DOWNLOAD/app-debug.apk\` بحجم 2.1 MB (v3.2.0) شاملاً خدمة تصوير المستندات الجديدة.
-- يتضمن الأيقونة الرسمية لتطبيق **«ضغطة»** على سطح مكتب الهاتف بجميع المقاسات وشعار بطاقة الترحيب المرفق داخل الشاشة الرئيسية.
-
-## 📱 الهوية البصرية والمميزات الأساسية:
-1. **هوية بصرية قضائية فاخرة ومضغوطة**:
-   - كحلي ملكي (\`#0F2557\`) مع أبيض ناصع ولمسات ذهبية رفيعة (\`#D4AF37\`).
-   - ترتيب رأسي مضغوط للخدمات الخمس بألوانها المميزة وأرقامها (1 الأزرق للصور، 2 البرتقالي للـ PDF، 3 الأخضر للدمج، 4 التركواز لتصوير المستندات، 5 البنفسجي للبوابات القانونية).
-2. **فتح فوري ومباشر دون شاشة تسجيل دخول**:
-   - يفتح التطبيق مباشرة على الشاشة الرئيسية فور تشغيله.
-3. **معيار موحد < 500 KB للصور والـ PDF (Zero Data Loss)**:
-   - تحجيم هندسي ذكي يناسب صفحة A4 وترشيح فائق الجودة مع الحفاظ التام على الألوان والأختام وحِدة الحروف والأرقام.
-4. **خدمة تصوير المستندات وتحسينها وضغطها (أوفلاين 100%)**:
-   - تصوير متتالي (تلقائي/يدوي)، اكتشاف وقص يدوي، تصحيح المنظور، تدوير يدوي 45°، تحسين الإضاءة والظلال بالألوان الطبيعية الكاملة، مراجعة وترتيب وحذف وإعادة تصوير، ثم حفظ مزدوج لصور \`Scan_001..\` بالمعرض و \`Scanned_Document.pdf\` بالتنزيلات (< 500 KB).
-5. **مربع حوار تأكيد الحفظ المركزي (3 ثوانٍ)**:
-   - يظهر في منتصف الشاشة فور تأكيد الحفظ الفعلي لعرض مكان الحفظ (الاستوديو للصور / Downloads للمستندات) مع زر [ فتح الملف ] وزر × للإغلاق اليدوي واختفاء تلقائي بعد 3 ثوانٍ.
-6. **دليل الـ 10 مواقع القضائية الرسمية**:
-   - الوصول المباشر لبوابة النيابة العامة، محكمة الأسرة، مصر الرقمية، ووزارة العدل.
-7. **تذييل هادئ**:
-   - تصميم وتنفيذ: مصطفى فرويز المحامي
-   - Al-Hawai Tech
-
-## 🛠️ التشغيل السريع للمشروع:
-\`\`\`bash
-flutter pub get
-flutter run
-\`\`\`
-`);
-
-  const blob = await zip.generateAsync({ type: 'blob' });
-  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href = url;
-  a.download = 'manzoma_lawyer_compressor.zip';
+  a.href = `${NEW_APK_DOWNLOAD_PATH}?v=3.2.0&t=${Date.now()}`;
+  a.download = NEW_APK_FILENAME;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  return true;
 }
 
 /**
- * تنزيل ملف الـ APK المترجم الحقيقي مباشرة بنقرة واحدة (النسخة المستقرة)
+ * تنزيل حزمة المشروع الفعلي Android Native (Java + XML + Gradle + Workflow) بصيغة ZIP.
  */
-export function downloadRealApkDirectly(): void {
-  const a = document.createElement('a');
-  a.href = `/app-debug.apk?v=3.2.0&t=${Date.now()}`;
-  a.download = 'app-debug.apk';
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-}
-
-/**
- * تنزيل حزمة مشروع Flutter المعزولة لنسخة التطوير (مع خدمة تصوير المستندات ومعرف .dev منفصل)
- */
-export async function downloadScannerDevFlutterZip(): Promise<void> {
+export async function downloadAndroidNativeProjectZip(): Promise<void> {
   const zip = new JSZip();
-  const root = zip.folder('daghta_scanner_dev_flutter');
+  const root = zip.folder('daghta_android_native');
   if (!root) return;
 
-  for (const file of FLUTTER_SCANNER_DEV_FILES) {
-    root.file(file.path, file.content);
+  for (const file of ANDROID_NATIVE_SOURCE_FILES) {
+    if (file.path.startsWith('.github/')) {
+      root.file(file.path, file.content);
+    } else {
+      root.file(`android-native-app/${file.path}`, file.content);
+    }
   }
 
-  const assetFetches: Array<{ url: string; targetPath: string }> = [
-    {
-      url: '/assets/brand/ic_launcher_foreground.png',
-      targetPath: 'assets/images/welcome_logo.png',
-    },
-    {
-      url: '/assets/brand/ic_launcher_foreground.png',
-      targetPath: 'android/app/src/main/res/drawable/ic_launcher_foreground.png',
-    },
-    ...(['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi'] as const).flatMap((density) => [
-      {
-        url: `/assets/brand/mipmap-${density}/ic_launcher.png`,
-        targetPath: `android/app/src/main/res/mipmap-${density}/ic_launcher.png`,
-      },
-      {
-        url: `/assets/brand/mipmap-${density}/ic_launcher_round.png`,
-        targetPath: `android/app/src/main/res/mipmap-${density}/ic_launcher_round.png`,
-      },
-    ]),
-  ];
-
   await Promise.all(
-    assetFetches.map(async ({ url, targetPath }) => {
+    ANDROID_NATIVE_BINARY_ASSETS.map(async (asset) => {
       try {
-        const res = await fetch(url);
+        const res = await fetch(asset.url);
         if (res.ok) {
-          root.file(targetPath, await res.arrayBuffer());
+          root.file(`android-native-app/${asset.path}`, await res.arrayBuffer());
         }
       } catch (err) {
-        console.warn(`Could not fetch ${url} for Dev ZIP:`, err);
+        console.warn(`Could not fetch ${asset.path} for ZIP:`, err);
       }
     }),
   );
 
-  root.file(
-    'android/app/src/main/res/drawable/ic_launcher_background.xml',
-    `<?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <solid android:color="#060E24" />
-</shape>
-`,
-  );
-
-  const adaptiveXml = `<?xml version="1.0" encoding="utf-8"?>
-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@drawable/ic_launcher_background" />
-    <foreground android:drawable="@drawable/ic_launcher_foreground" />
-</adaptive-icon>
-`;
-  root.file('android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml', adaptiveXml);
-  root.file('android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml', adaptiveXml);
-
-  root.file(
-    'APK_OUTPUT_TARGET.txt',
-    `Dev APK Output Path: dev-scanner/apk/daghta-scanner-dev.apk
-Application ID: com.example.legal_file_compressor.dev
-App Label: ضغطة (تجريبي)
-Does NOT overwrite stable com.example.legal_file_compressor or public/app-debug.apk.
-No prebuilt APK is bundled inside this ZIP.
-Build from Android Phone Only: see BUILD_FROM_PHONE.md (.github/workflows/build_dev_apk.yml & codemagic.yaml).
-`,
-  );
+  // تضمين APK الجديد فقط إذا كان مبنياً ومتوفراً بالفعل في public/daghta-updated.apk
+  const apkStatus = await checkUpdatedApkStatus();
+  if (apkStatus.available) {
+    try {
+      const apkRes = await fetch(`${NEW_APK_DOWNLOAD_PATH}?t=${Date.now()}`, { cache: 'no-store' });
+      if (apkRes.ok) {
+        root.file(`APK_DOWNLOAD/${NEW_APK_FILENAME}`, await apkRes.arrayBuffer());
+      }
+    } catch (err) {
+      console.warn('Could not bundle daghta-updated.apk into ZIP:', err);
+    }
+  }
 
   root.file(
     'README.md',
-    `# نسخة التطوير المعزولة — تطبيق «ضغطة (تجريبي)» + خدمة تصوير المستندات
+    `# تطبيق «ضغطة» (Daghta) — المشروع الأساسي الموحد (Android Native)
 
-هذه الحزمة معزولة تماماً عن النسخة المستقرة لتطبيق «ضغطة»:
-- **معرف الحزمة (Application ID):** \`com.example.legal_file_compressor.dev\` (لن يكتب فوق النسخة المستقرة على هاتفك).
-- **اسم التطبيق:** \`ضغطة (تجريبي)\`
-- **مسار الـ APK المستهدف بعد البناء:** \`daghta-scanner-dev.apk\`
-- **خوارزميات الضغط القديمة:** لم تُمس أي إعدادات أو نسب ضغط سابقة.
-- **لا تحتوي الحزمة على أي ملف APK قديم:** هذا مشروع Flutter كامل جاهز للبناء.
+تطبيق أندرويد أصلي (Java + Android XML) مخصص للسادة المحامين لتجهيز المستندات والملفات وفق معايير منظومة النيابة العامة وبوابة مصر الرقمية (< 500 KB).
 
-## 📱 البناء من هاتف Android فقط (بدون كمبيوتر):
-راجع ملف \`BUILD_FROM_PHONE.md\` المرفق داخل الحزمة لتفاصيل البناء السحابي المجاني عبر **GitHub Actions** (\`.github/workflows/build_dev_apk.yml\`) أو **Codemagic** (\`codemagic.yaml\`) مباشرة من متصفح الهاتف.
+## معلومات الإصدار المعتمد
+- **Package ID:** \`com.example.legal_file_compressor\`
+- **versionCode:** \`5\`
+- **versionName:** \`3.2.0\`
+- **البيئة:** Android Native (Java 8 • Gradle 8.6 • AGP 8.3.2 • ZXing Core 3.5.3)
+
+## الخدمات الخمس في إصدار الإطلاق
+1. **تصغير حجم الصور** (< 500 KB) بالألوان الكاملة والحفظ في المعرض (\`Pictures/ManzomaLawyer\`).
+2. **تصغير حجم ملفات PDF** (< 500 KB) والحفظ في التنزيلات (\`Downloads\`).
+3. **دمج الصور في ملف PDF واحد** (< 500 KB) بأبعاد A4 متوازنة.
+4. **قراءة الباركود وQR Code** أوفلاين بالكاميرا عبر \`QrScannerActivity\` و\`MultiFormatReader\` (يدعم QR والباركود الخطي EAN-13 / EAN-8 / UPC / Code 128 / Code 39 وغيرها مع النسخ وفتح الروابط).
+5. **البوابات القانونية** في نافذة منبثقة بعمود واحد تضم 10 بوابات قضائية وخدمية رسمية.
+
+## مسار البناء السحابي
+- \`.github/workflows/build_daghta_updated_apk.yml\` (المخرج النهائي: \`daghta-updated.apk\`)
+
+---
+Al-Hawai Tech
+alhawitech@gmail.com
 `,
   );
 
@@ -281,10 +167,9 @@ Build from Android Phone Only: see BUILD_FROM_PHONE.md (.github/workflows/build_
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'daghta_scanner_dev_flutter.zip';
+  a.download = 'daghta_android_native_project.zip';
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
 }
-
