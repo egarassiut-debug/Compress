@@ -30,7 +30,7 @@ const rawGradleFiles = import.meta.glob('../../android-native-app/**/*.gradle', 
   eager: true,
 }) as Record<string, string>;
 
-const rawPropertiesFiles = import.meta.glob('../../android-native-app/gradle.properties', {
+const rawPropertiesFiles = import.meta.glob('../../android-native-app/**/*.{properties,pro}', {
   query: '?raw',
   import: 'default',
   eager: true,
@@ -42,7 +42,7 @@ const rawWorkflowFiles = import.meta.glob('../../.github/workflows/build_daghta_
   eager: true,
 }) as Record<string, string>;
 
-const binaryAssetModules = import.meta.glob('../../android-native-app/**/*.{png,dat}', {
+const binaryAssetModules = import.meta.glob('../../android-native-app/**/*.png', {
   query: '?url',
   import: 'default',
   eager: true,
@@ -57,6 +57,8 @@ const FILE_DESCRIPTIONS: Record<string, string> = {
     'بيان تطبيق أندرويد الفعلي: الأذونات (الكاميرا، التخزين، الإنترنت) وتسجيل MainActivity وQrScannerActivity.',
   'app/build.gradle':
     'إعدادات بناء التطبيق: Package ID وversionCode 5 (v3.2.0) ومكتبة com.google.zxing:core:3.5.3.',
+  'app/proguard-rules.pro':
+    'قواعد ProGuard/R8 المجهزة لبناء Release / AAB المستقبلي.',
   'build.gradle': 'ملف Gradle الرئيسي للمشروع (Android Gradle Plugin 8.3.2).',
   'settings.gradle': 'تعريف اسم المشروع (Daghta) وتضمين وحدة :app.',
   'gradle.properties': 'خصائص ذاكرة البناء وإعدادات Gradle.',
@@ -81,6 +83,7 @@ const PRIORITY_ORDER: string[] = [
   'app/src/main/java/com/example/legal_file_compressor/QrScannerActivity.java',
   'app/src/main/AndroidManifest.xml',
   'app/build.gradle',
+  'app/proguard-rules.pro',
   'app/src/main/res/layout/activity_main.xml',
   'app/src/main/res/layout/activity_qr_scanner.xml',
   'app/src/main/res/layout/dialog_legal_portals.xml',
@@ -120,7 +123,7 @@ function getFileMetadata(
       description: FILE_DESCRIPTIONS[relPath] || `إعدادات بناء Gradle (${name})`,
     };
   }
-  if (relPath.endsWith('.properties')) {
+  if (relPath.endsWith('.properties') || relPath.endsWith('.pro')) {
     return {
       language: 'properties',
       category: 'Manifest & Gradle',
