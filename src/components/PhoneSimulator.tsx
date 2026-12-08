@@ -1482,10 +1482,18 @@ export const PhoneSimulator: React.FC = () => {
                   <span className="truncate">الصور تُحفظ في الاستوديو • والـ PDF في التنزيلات (Downloads)</span>
                 </div>
 
-                {/* التذييل الرسمي الهادئ: اسم الشركة والبريد الإلكتروني بنفس الخط والحجم واللون والتنسيق */}
+                {/* التذييل الرسمي الهادئ: Al-Hawai Tech بنفس التنسيق + بريد وعبارة تواصل قابلة للضغط */}
                 <div className="text-center pt-1 pb-0.5 text-[10.5px] font-normal text-slate-400/80 border-t border-slate-200/60 space-y-0.5">
                   <div dir="ltr">Al-Hawai Tech</div>
-                  <div dir="ltr">alhawitech@gmail.com</div>
+                  <a
+                    href={`mailto:alhawitech@gmail.com?subject=${encodeURIComponent('مراسلة مطور تطبيق ضغطة')}`}
+                    className="block text-slate-500 hover:text-[#0F2557] transition-colors cursor-pointer"
+                  >
+                    <div dir="ltr">alhawitech@gmail.com</div>
+                    <div className="text-[9.5px] text-slate-500/90 leading-tight">
+                      للتواصل مع المطور وإرسال المشكلات والمقترحات
+                    </div>
+                  </a>
                 </div>
               </div>
             )}

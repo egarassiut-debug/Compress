@@ -188,6 +188,8 @@ public class MainActivity extends Activity {
         btnQrScanner = findViewById(R.id.btn_qr_scanner);
         btnShareAppHeader = (Button) findViewById(R.id.btn_share_app_header);
         cardPortals = findViewById(R.id.card_portals);
+        View tvBrandEmail = findViewById(R.id.tv_brand_email);
+        View tvBrandContact = findViewById(R.id.tv_brand_contact);
 
         // ربط مربع حوار تأكيد الحفظ المركزي
         layoutSaveDialogOverlay = findViewById(R.id.layout_save_dialog_overlay);
@@ -252,12 +254,12 @@ public class MainActivity extends Activity {
             });
         }
 
-        // 4. قراءة الباركود وQR Code عبر الكاميرا
+        // 4. قراءة الباركود وQR Code (نافذة اختيار: الكاميرا أو صورة من الاستوديو)
         if (btnQrScanner != null) {
             btnQrScanner.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    startActivity(new Intent(MainActivity.this, QrScannerActivity.class));
+                    showQrModeChooserDialog();
                 }
             });
         }
@@ -269,6 +271,20 @@ public class MainActivity extends Activity {
                 showPortalsDialog();
             }
         });
+
+        // التذييل: فتح تطبيق البريد لمراسلة المطور عند الضغط على البريد أو عبارة التواصل
+        View.OnClickListener contactClickListener = new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openDeveloperEmail();
+            }
+        };
+        if (tvBrandEmail != null) {
+            tvBrandEmail.setOnClickListener(contactClickListener);
+        }
+        if (tvBrandContact != null) {
+            tvBrandContact.setOnClickListener(contactClickListener);
+        }
     }
 
     private int getTargetImageKb() {
@@ -315,6 +331,78 @@ public class MainActivity extends Activity {
             + "alhawitech@gmail.com";
         shareIntent.putExtra(Intent.EXTRA_TEXT, shareBody);
         startActivity(Intent.createChooser(shareIntent, "مشاركة التطبيق مع الزملاء المحامين عبر:"));
+    }
+
+    private void openDeveloperEmail() {
+        String email = getString(R.string.brand_email);
+        String subject = "مراسلة مطور تطبيق ضغطة";
+        Uri mailtoUri = Uri.parse("mailto:" + email + "?subject=" + Uri.encode(subject));
+        Intent emailIntent = new Intent(Intent.ACTION_SENDTO);
+        emailIntent.setData(mailtoUri);
+        emailIntent.putExtra(Intent.EXTRA_EMAIL, new String[]{ email });
+        emailIntent.putExtra(Intent.EXTRA_SUBJECT, subject);
+        try {
+            startActivity(emailIntent);
+        } catch (android.content.ActivityNotFoundException e) {
+            Toast.makeText(
+                this,
+                "لا يوجد تطبيق بريد إلكتروني مثبت على الهاتف (" + email + ")",
+                Toast.LENGTH_LONG
+            ).show();
+        } catch (Exception e) {
+            Toast.makeText(
+                this,
+                "تعذر فتح تطبيق البريد الإلكتروني: " + e.getMessage(),
+                Toast.LENGTH_LONG
+            ).show();
+        }
+    }
+
+    private void showQrModeChooserDialog() {
+        final Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        View root = LayoutInflater.from(this).inflate(R.layout.dialog_qr_mode, null);
+        dialog.setContentView(root);
+
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            int screenW = getResources().getDisplayMetrics().widthPixels;
+            int marginPx = Math.round(32 * getResources().getDisplayMetrics().density);
+            dialog.getWindow().setLayout(Math.max(280, screenW - marginPx), WindowManager.LayoutParams.WRAP_CONTENT);
+        }
+
+        View optCamera = root.findViewById(R.id.opt_qr_camera);
+        View optGallery = root.findViewById(R.id.opt_qr_gallery);
+        Button btnClose = (Button) root.findViewById(R.id.btn_qr_mode_close);
+
+        optCamera.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dialog.dismiss();
+                Intent intent = new Intent(MainActivity.this, QrScannerActivity.class);
+                intent.putExtra(QrScannerActivity.EXTRA_START_MODE, QrScannerActivity.MODE_CAMERA);
+                startActivity(intent);
+            }
+        });
+
+        optGallery.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dialog.dismiss();
+                Intent intent = new Intent(MainActivity.this, QrScannerActivity.class);
+                intent.putExtra(QrScannerActivity.EXTRA_START_MODE, QrScannerActivity.MODE_GALLERY);
+                startActivity(intent);
+            }
+        });
+
+        btnClose.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dialog.dismiss();
+            }
+        });
+
+        dialog.show();
     }
 
     private void showPortalsDialog() {

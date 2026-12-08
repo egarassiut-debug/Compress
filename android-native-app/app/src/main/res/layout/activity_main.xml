@@ -546,7 +546,7 @@
                 android:textSize="10sp"
                 android:gravity="center" />
 
-            <!-- التذييل الرسمي الهادئ: اسم الشركة والبريد الإلكتروني بنفس النمط واللون والحجم -->
+            <!-- التذييل الرسمي الهادئ: Al-Hawai Tech بنفس التنسيق + بريد وعبارة تواصل قابلة للضغط -->
             <LinearLayout
                 android:id="@+id/layout_footer"
                 android:layout_width="match_parent"
@@ -554,7 +554,7 @@
                 android:orientation="vertical"
                 android:gravity="center"
                 android:paddingTop="8dp"
-                android:paddingBottom="4dp">
+                android:paddingBottom="6dp">
 
                 <TextView
                     android:id="@+id/tv_brand_credit"
@@ -570,11 +570,34 @@
                     android:id="@+id/tv_brand_email"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="1dp"
+                    android:layout_marginTop="2dp"
+                    android:background="?android:attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:paddingLeft="8dp"
+                    android:paddingRight="8dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="1dp"
                     android:text="@string/brand_email"
-                    android:textColor="#94A3B8"
+                    android:textColor="#64748B"
                     android:textSize="11sp"
                     android:textDirection="ltr"
+                    android:gravity="center" />
+
+                <TextView
+                    android:id="@+id/tv_brand_contact"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="?android:attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:paddingLeft="8dp"
+                    android:paddingRight="8dp"
+                    android:paddingTop="1dp"
+                    android:paddingBottom="3dp"
+                    android:text="@string/brand_contact_hint"
+                    android:textColor="#64748B"
+                    android:textSize="10sp"
                     android:gravity="center" />
             </LinearLayout>
 

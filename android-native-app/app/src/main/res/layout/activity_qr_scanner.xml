@@ -172,6 +172,123 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
+        <!-- لوحة وضع الاستوديو (اختيار صورة / رسالة عدم العثور على باركود / إعادة المحاولة) -->
+        <FrameLayout
+            android:id="@+id/qr_gallery_panel"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#F509183B"
+            android:clickable="true"
+            android:focusable="true"
+            android:padding="20dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_save_dialog"
+                android:elevation="10dp"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:padding="20dp">
+
+                <FrameLayout
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="@drawable/bg_card_blue"
+                    android:padding="10dp">
+
+                    <ImageView
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_service_image" />
+                </FrameLayout>
+
+                <TextView
+                    android:id="@+id/tv_gallery_status_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:gravity="center"
+                    android:text="قراءة الباركود وQR Code من الاستوديو"
+                    android:textColor="#0F2557"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tv_gallery_status_desc"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:gravity="center"
+                    android:lineSpacingExtra="2dp"
+                    android:text="اختر صورة تحتوي على رمز QR أو باركود خطي لتحليلها محلياً بدون إنترنت."
+                    android:textColor="#475569"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/btn_qr_pick_gallery"
+                    android:layout_width="match_parent"
+                    android:layout_height="42dp"
+                    android:layout_marginTop="16dp"
+                    android:background="@drawable/bg_dialog_save_btn"
+                    android:text="اختيار صورة من الاستوديو"
+                    android:textColor="#FFFFFF"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btn_qr_switch_camera"
+                    android:layout_width="match_parent"
+                    android:layout_height="40dp"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_dialog_open_btn"
+                    android:text="التبديل إلى المسح بالكاميرا"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <!-- مؤشر انتظار أثناء تحليل الصورة المختارة -->
+        <FrameLayout
+            android:id="@+id/qr_gallery_loading"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#E609183B"
+            android:clickable="true"
+            android:focusable="true"
+            android:padding="24dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_save_dialog"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="22dp">
+
+                <ProgressBar
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:indeterminate="true" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:gravity="center"
+                    android:text="جاري تحليل الصورة والبحث عن رمز QR أو باركود..."
+                    android:textColor="#0F2557"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </FrameLayout>
+
         <!-- بطاقة عرض النتيجة المستخرجة وزر النسخ -->
         <FrameLayout
             android:id="@+id/qr_result_overlay"

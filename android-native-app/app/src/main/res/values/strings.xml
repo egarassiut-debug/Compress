@@ -19,4 +19,5 @@
     <string name="saved_in_downloads">الصور تُحفظ تلقائياً في المعرض (Gallery)، وملفات الـ PDF في التنزيلات (Downloads).</string>
     <string name="brand_credit">Al-Hawai Tech</string>
     <string name="brand_email">alhawitech@gmail.com</string>
+    <string name="brand_contact_hint">للتواصل مع المطور وإرسال المشكلات والمقترحات</string>
 </resources>
