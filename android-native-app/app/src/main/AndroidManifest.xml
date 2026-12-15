@@ -45,11 +45,5 @@
             android:label="@string/service_qr_title"
             android:exported="false"
             android:screenOrientation="portrait" />
-
-        <activity
-            android:name=".CourtBarcodesActivity"
-            android:label="@string/service_6_title"
-            android:exported="false"
-            android:windowSoftInputMode="stateHidden|adjustResize" />
     </application>
 </manifest>

@@ -65,12 +65,6 @@ public class MainActivity extends Activity {
     private static final int UNIFIED_TARGET_KB = 500;
     private static final int UNIFIED_STRICT_BYTES = 485 * 1024; // 485 KB (< 500 KB)
 
-    // الإعداد المركزي لرابط متجر Google Play الخاص بمشاركة التطبيق
-    // غيّر PLAY_STORE_LINK_PUBLISHED إلى true فور نشر التطبيق لتفعيل الرابط تلقائياً في رسالة المشاركة
-    private static final boolean PLAY_STORE_LINK_PUBLISHED = false;
-    private static final String PLAY_STORE_APP_URL =
-        "https://play.google.com/store/apps/details?id=com.example.legal_file_compressor";
-
     private TextView tvStatus;
     private View btnCompressImage;
     private View btnCompressPdf;
@@ -78,7 +72,6 @@ public class MainActivity extends Activity {
     private View btnQrScanner;
     private Button btnShareAppHeader;
     private View cardPortals;
-    private View btnCourtBarcodes;
 
     // عناصر مربع حوار تأكيد الحفظ المركزي (3 ثوانٍ تلقائياً مع إغلاق يدوي × وتعديل الاسم وفتح الملف)
     private View layoutSaveDialogOverlay;
@@ -195,7 +188,6 @@ public class MainActivity extends Activity {
         btnQrScanner = findViewById(R.id.btn_qr_scanner);
         btnShareAppHeader = (Button) findViewById(R.id.btn_share_app_header);
         cardPortals = findViewById(R.id.card_portals);
-        btnCourtBarcodes = findViewById(R.id.btn_court_barcodes);
         View tvBrandEmail = findViewById(R.id.tv_brand_email);
         View tvBrandContact = findViewById(R.id.tv_brand_contact);
 
@@ -280,16 +272,6 @@ public class MainActivity extends Activity {
             }
         });
 
-        // 6. الخدمة السادسة المستقلة: باركود جميع محاكم مصر
-        if (btnCourtBarcodes != null) {
-            btnCourtBarcodes.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    startActivity(new Intent(MainActivity.this, CourtBarcodesActivity.class));
-                }
-            });
-        }
-
         // التذييل: فتح تطبيق البريد لمراسلة المطور عند الضغط على البريد أو عبارة التواصل
         View.OnClickListener contactClickListener = new View.OnClickListener() {
             @Override
@@ -335,29 +317,20 @@ public class MainActivity extends Activity {
         }
     }
 
-    // مشاركة التطبيق عبر نافذة المشاركة الأصلية في أندرويد (Android Sharesheet)
+    // مشاركة التطبيق مع الزملاء عبر وسائل التواصل (الزر العلوي الوحيد)
     private void shareAppWithColleagues() {
         Intent shareIntent = new Intent(Intent.ACTION_SEND);
         shareIntent.setType("text/plain");
-        shareIntent.putExtra(Intent.EXTRA_SUBJECT, "تطبيق ضغطة");
-        shareIntent.putExtra(Intent.EXTRA_TITLE, "تطبيق ضغطة");
-
-        StringBuilder shareBody = new StringBuilder();
-        shareBody.append("تطبيق ضغطة\n");
-        shareBody.append("تطبيق مجاني يساعد المحامين على ضغط الصور وملفات PDF ودمج المستندات واستخدام الخدمات القانونية بسهولة.\n\n");
-        if (PLAY_STORE_LINK_PUBLISHED && PLAY_STORE_APP_URL != null && !PLAY_STORE_APP_URL.trim().isEmpty()) {
-            shareBody.append("تنزيل التطبيق من Google Play:\n");
-            shareBody.append(PLAY_STORE_APP_URL.trim());
-        } else {
-            shareBody.append("تنزيل التطبيق من Google Play: سيتم تفعيل رابط التنزيل فور نشر التطبيق على المتجر.");
-        }
-
-        shareIntent.putExtra(Intent.EXTRA_TEXT, shareBody.toString());
-        try {
-            startActivity(Intent.createChooser(shareIntent, "مشاركة تطبيق ضغطة عبر:"));
-        } catch (android.content.ActivityNotFoundException e) {
-            Toast.makeText(this, "لا يوجد تطبيق متاح للمشاركة على هذا الجهاز", Toast.LENGTH_SHORT).show();
-        }
+        shareIntent.putExtra(Intent.EXTRA_SUBJECT, "تطبيق «ضغطة» لتصغير حجم الصور والـ PDF للمنظومة القضائية");
+        String shareBody = "زميلي العزيز المحامي ⚖️\n\n"
+            + "إليك تطبيق «ضغطة» لضغط الصور والمستندات بحد أقصى موحد (< 500 KB) لمنصة النيابة العامة ومصر الرقمية.\n\n"
+            + "• فتح فوري بدون تسجيل دخول وبدون إعلانات\n"
+            + "• ضغط عدة صور دفعة واحدة لأقل من 500 KB وحفظها في المعرض مباشرة\n"
+            + "• ضغط ودمج الـ PDF لأقل من 500 KB مع الحفاظ المطلق على الجودة والألوان والأختام\n\n"
+            + "Al-Hawai Tech\n"
+            + "alhawitech@gmail.com";
+        shareIntent.putExtra(Intent.EXTRA_TEXT, shareBody);
+        startActivity(Intent.createChooser(shareIntent, "مشاركة التطبيق مع الزملاء المحامين عبر:"));
     }
 
     private void openDeveloperEmail() {
