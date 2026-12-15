@@ -147,7 +147,7 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- عنوان قسم الخدمات الأربع -->
+            <!-- عنوان قسم الخدمات الخمس -->
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -184,17 +184,17 @@
                     android:textColor="#2B5B84"
                     android:textSize="12.5sp"
                     android:textStyle="bold"
-                    android:layout_marginEnd="9dp" />
+                    android:layout_marginEnd="10dp" />
 
                 <FrameLayout
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
                     android:background="@drawable/bg_icon_box"
                     android:layout_marginEnd="10dp">
 
                     <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
+                        android:layout_width="21dp"
+                        android:layout_height="21dp"
                         android:layout_gravity="center"
                         android:src="@drawable/ic_service_image"
                         android:contentDescription="@string/service_1_title" />
@@ -224,8 +224,8 @@
                 </LinearLayout>
 
                 <ImageView
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
+                    android:layout_width="17dp"
+                    android:layout_height="17dp"
                     android:src="@drawable/ic_chevron_left"
                     android:contentDescription="@null" />
             </LinearLayout>
@@ -257,17 +257,17 @@
                     android:textColor="#A84F22"
                     android:textSize="12.5sp"
                     android:textStyle="bold"
-                    android:layout_marginEnd="9dp" />
+                    android:layout_marginEnd="10dp" />
 
                 <FrameLayout
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
                     android:background="@drawable/bg_icon_box"
                     android:layout_marginEnd="10dp">
 
                     <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
+                        android:layout_width="21dp"
+                        android:layout_height="21dp"
                         android:layout_gravity="center"
                         android:src="@drawable/ic_service_pdf"
                         android:contentDescription="@string/service_2_title" />
@@ -297,8 +297,8 @@
                 </LinearLayout>
 
                 <ImageView
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
+                    android:layout_width="17dp"
+                    android:layout_height="17dp"
                     android:src="@drawable/ic_chevron_left"
                     android:contentDescription="@null" />
             </LinearLayout>
@@ -330,17 +330,17 @@
                     android:textColor="#27654C"
                     android:textSize="12.5sp"
                     android:textStyle="bold"
-                    android:layout_marginEnd="9dp" />
+                    android:layout_marginEnd="10dp" />
 
                 <FrameLayout
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
                     android:background="@drawable/bg_icon_box"
                     android:layout_marginEnd="10dp">
 
                     <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
+                        android:layout_width="21dp"
+                        android:layout_height="21dp"
                         android:layout_gravity="center"
                         android:src="@drawable/ic_service_merge"
                         android:contentDescription="@string/service_3_title" />
@@ -370,13 +370,13 @@
                 </LinearLayout>
 
                 <ImageView
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
+                    android:layout_width="17dp"
+                    android:layout_height="17dp"
                     android:src="@drawable/ic_chevron_left"
                     android:contentDescription="@null" />
             </LinearLayout>
 
-            <!-- 4. الخدمة الرابعة (التركواز): قارئ رمز QR فقط -->
+            <!-- 4. الخدمة الرابعة (التركواز): قراءة الباركود وQR Code -->
             <LinearLayout
                 android:id="@+id/btn_qr_scanner"
                 android:layout_width="match_parent"
@@ -403,17 +403,17 @@
                     android:textColor="#1D5F75"
                     android:textSize="12.5sp"
                     android:textStyle="bold"
-                    android:layout_marginEnd="9dp" />
+                    android:layout_marginEnd="10dp" />
 
                 <FrameLayout
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
                     android:background="@drawable/bg_icon_box"
                     android:layout_marginEnd="10dp">
 
                     <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
+                        android:layout_width="21dp"
+                        android:layout_height="21dp"
                         android:layout_gravity="center"
                         android:src="@drawable/ic_service_qr"
                         android:contentDescription="@string/service_qr_title" />
@@ -443,8 +443,8 @@
                 </LinearLayout>
 
                 <ImageView
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
+                    android:layout_width="17dp"
+                    android:layout_height="17dp"
                     android:src="@drawable/ic_chevron_left"
                     android:contentDescription="@null" />
             </LinearLayout>
@@ -465,7 +465,7 @@
                 android:paddingRight="12dp"
                 android:paddingTop="5dp"
                 android:paddingBottom="5dp"
-                android:layout_marginBottom="6dp">
+                android:layout_marginBottom="8dp">
 
                 <TextView
                     android:layout_width="30dp"
@@ -476,17 +476,17 @@
                     android:textColor="#5E467A"
                     android:textSize="12.5sp"
                     android:textStyle="bold"
-                    android:layout_marginEnd="9dp" />
+                    android:layout_marginEnd="10dp" />
 
                 <FrameLayout
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
                     android:background="@drawable/bg_icon_box"
                     android:layout_marginEnd="10dp">
 
                     <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
+                        android:layout_width="21dp"
+                        android:layout_height="21dp"
                         android:layout_gravity="center"
                         android:src="@drawable/ic_service_portals"
                         android:contentDescription="@string/service_5_title" />
@@ -516,8 +516,8 @@
                 </LinearLayout>
 
                 <ImageView
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
+                    android:layout_width="17dp"
+                    android:layout_height="17dp"
                     android:src="@drawable/ic_chevron_left"
                     android:contentDescription="@null" />
             </LinearLayout>
@@ -529,8 +529,8 @@
                 android:layout_height="wrap_content"
                 android:paddingLeft="12dp"
                 android:paddingRight="12dp"
-                android:paddingTop="7dp"
-                android:paddingBottom="7dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
                 android:background="@drawable/bg_status_pill"
                 android:textColor="#1E293B"
                 android:textSize="11.5sp"
@@ -553,8 +553,8 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:gravity="center"
-                android:paddingTop="8dp"
-                android:paddingBottom="6dp">
+                android:paddingTop="6dp"
+                android:paddingBottom="4dp">
 
                 <TextView
                     android:id="@+id/tv_brand_credit"
@@ -562,7 +562,7 @@
                     android:layout_height="wrap_content"
                     android:text="@string/brand_credit"
                     android:textColor="#94A3B8"
-                    android:textSize="11sp"
+                    android:textSize="10.5sp"
                     android:textDirection="ltr"
                     android:gravity="center" />
 
@@ -570,17 +570,17 @@
                     android:id="@+id/tv_brand_email"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
+                    android:layout_marginTop="1dp"
                     android:background="?android:attr/selectableItemBackground"
                     android:clickable="true"
                     android:focusable="true"
                     android:paddingLeft="8dp"
                     android:paddingRight="8dp"
-                    android:paddingTop="2dp"
+                    android:paddingTop="1dp"
                     android:paddingBottom="1dp"
                     android:text="@string/brand_email"
                     android:textColor="#64748B"
-                    android:textSize="11sp"
+                    android:textSize="10.5sp"
                     android:textDirection="ltr"
                     android:gravity="center" />
 
@@ -594,10 +594,10 @@
                     android:paddingLeft="8dp"
                     android:paddingRight="8dp"
                     android:paddingTop="1dp"
-                    android:paddingBottom="3dp"
+                    android:paddingBottom="2dp"
                     android:text="@string/brand_contact_hint"
                     android:textColor="#64748B"
-                    android:textSize="10sp"
+                    android:textSize="9.5sp"
                     android:gravity="center" />
             </LinearLayout>
 

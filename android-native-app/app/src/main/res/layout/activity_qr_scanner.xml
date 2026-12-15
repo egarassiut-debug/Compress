@@ -289,82 +289,6 @@
             </LinearLayout>
         </FrameLayout>
 
-        <!-- شاشة اختيار الباركود عند اكتشاف باركودين أو أكثر (كاميرا أو استوديو) -->
-        <LinearLayout
-            android:id="@+id/qr_multi_overlay"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="#F709183B"
-            android:clickable="true"
-            android:focusable="true"
-            android:orientation="vertical"
-            android:padding="12dp"
-            android:visibility="gone">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="@drawable/bg_toast_navy"
-                android:orientation="vertical"
-                android:paddingLeft="12dp"
-                android:paddingRight="12dp"
-                android:paddingTop="8dp"
-                android:paddingBottom="8dp">
-
-                <TextView
-                    android:id="@+id/tv_qr_multi_title"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center"
-                    android:text="تم اكتشاف عدة باركودات في الصورة"
-                    android:textColor="#FDE047"
-                    android:textSize="13.5sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:gravity="center"
-                    android:text="اضغط على الإطار المرقّم فوق الصورة أو اختر رقماً بالأسفل لقراءته"
-                    android:textColor="#E2E8F0"
-                    android:textSize="11sp" />
-            </LinearLayout>
-
-            <com.example.legal_file_compressor.MultiBarcodeOverlayView
-                android:id="@+id/qr_multi_overlay_view"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_marginTop="8dp"
-                android:layout_marginBottom="8dp"
-                android:layout_weight="1"
-                android:background="#060E24"
-                android:padding="6dp" />
-
-            <HorizontalScrollView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:scrollbars="none">
-
-                <LinearLayout
-                    android:id="@+id/layout_qr_multi_chips"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:paddingBottom="6dp" />
-            </HorizontalScrollView>
-
-            <Button
-                android:id="@+id/btn_qr_multi_retry"
-                android:layout_width="match_parent"
-                android:layout_height="40dp"
-                android:background="@drawable/bg_dialog_open_btn"
-                android:text="اختيار صورة أخرى"
-                android:textColor="#FFFFFF"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
         <!-- بطاقة عرض النتيجة المستخرجة وزر النسخ -->
         <FrameLayout
             android:id="@+id/qr_result_overlay"
@@ -472,18 +396,6 @@
                         android:textSize="13sp"
                         android:textStyle="bold" />
                 </LinearLayout>
-
-                <Button
-                    android:id="@+id/btn_qr_back_to_multi"
-                    android:layout_width="match_parent"
-                    android:layout_height="38dp"
-                    android:layout_marginTop="8dp"
-                    android:background="@drawable/bg_qr_flash_btn"
-                    android:text="اختيار باركود آخر من نفس الصورة"
-                    android:textColor="#FFFFFF"
-                    android:textSize="12sp"
-                    android:textStyle="bold"
-                    android:visibility="gone" />
             </LinearLayout>
         </FrameLayout>
     </FrameLayout>

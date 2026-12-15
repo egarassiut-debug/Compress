@@ -122,12 +122,12 @@
             android:src="@drawable/ic_chevron_left" />
     </LinearLayout>
 
-    <!-- الخيار 2: اختيار صورة من الاستوديو (بنفسجي هادئ) -->
+    <!-- الخيار 2: اختيار صورة من الاستوديو -->
     <LinearLayout
         android:id="@+id/opt_qr_gallery"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@drawable/bg_card_purple"
+        android:background="@drawable/bg_card_blue"
         android:clickable="true"
         android:focusable="true"
         android:gravity="center_vertical"
