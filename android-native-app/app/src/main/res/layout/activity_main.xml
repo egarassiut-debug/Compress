@@ -22,8 +22,8 @@
             android:gravity="center_vertical"
             android:paddingLeft="14dp"
             android:paddingRight="14dp"
-            android:paddingTop="8dp"
-            android:paddingBottom="8dp">
+            android:paddingTop="7dp"
+            android:paddingBottom="7dp">
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -36,7 +36,7 @@
                     android:layout_height="wrap_content"
                     android:text="@string/app_name"
                     android:textColor="#FFFFFF"
-                    android:textSize="19sp"
+                    android:textSize="18sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -44,22 +44,22 @@
                     android:layout_height="wrap_content"
                     android:text="@string/app_tagline"
                     android:textColor="#FDE047"
-                    android:textSize="10sp" />
+                    android:textSize="9.5sp" />
             </LinearLayout>
 
             <!-- زر مشاركة التطبيق العلوي -->
             <Button
                 android:id="@+id/btn_share_app_header"
                 android:layout_width="wrap_content"
-                android:layout_height="34dp"
-                android:minWidth="78dp"
+                android:layout_height="32dp"
+                android:minWidth="74dp"
                 android:text="مشاركة ↗"
                 android:textColor="#0F2557"
                 android:background="@drawable/bg_share_button"
-                android:textSize="11.5sp"
+                android:textSize="11sp"
                 android:textStyle="bold"
-                android:paddingLeft="12dp"
-                android:paddingRight="12dp" />
+                android:paddingLeft="10dp"
+                android:paddingRight="10dp" />
         </LinearLayout>
 
         <!-- خط ذهبي رفيع يعزز الهوية البصرية -->
@@ -81,88 +81,25 @@
             android:orientation="vertical"
             android:paddingLeft="14dp"
             android:paddingRight="14dp"
-            android:paddingTop="10dp"
-            android:paddingBottom="8dp">
+            android:paddingTop="8dp"
+            android:paddingBottom="6dp">
 
-            <!-- بطاقة الترحيب بالشعار المرفق وجملة الترحيب مع الميزان والوصف المختصر -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:background="@drawable/bg_welcome_card"
-                android:elevation="2dp"
-                android:padding="10dp"
-                android:layout_marginBottom="10dp">
-
-                <ImageView
-                    android:id="@+id/iv_welcome_logo"
-                    android:layout_width="64dp"
-                    android:layout_height="64dp"
-                    android:src="@drawable/welcome_logo"
-                    android:background="@drawable/bg_mascot_frame"
-                    android:padding="2dp"
-                    android:scaleType="fitCenter"
-                    android:contentDescription="@string/app_name"
-                    android:layout_marginEnd="10dp" />
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/welcome_title"
-                            android:textColor="#FFFFFF"
-                            android:textSize="14sp"
-                            android:textStyle="bold" />
-
-                        <ImageView
-                            android:layout_width="16dp"
-                            android:layout_height="16dp"
-                            android:src="@drawable/ic_scale_gold"
-                            android:layout_marginStart="6dp"
-                            android:contentDescription="@null" />
-                    </LinearLayout>
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="3dp"
-                        android:text="@string/welcome_subtitle"
-                        android:textColor="#CBD5E1"
-                        android:textSize="10.5sp"
-                        android:maxLines="3"
-                        android:ellipsize="end"
-                        android:lineSpacingExtra="1dp" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <!-- عنوان قسم الخدمات الأربع -->
+            <!-- عنوان قسم الخدمات الست (بدون رسالة ترحيب لتظهر الخدمات الست كاملة في شاشة واحدة دون تمرير) -->
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/section_tools"
                 android:textColor="#0F2557"
-                android:textSize="13sp"
+                android:textSize="12.5sp"
                 android:textStyle="bold"
-                android:layout_marginBottom="7dp" />
+                android:layout_marginBottom="5dp" />
 
             <!-- 1. الخدمة الأولى (الأزرق): تصغير حجم الصور -->
             <LinearLayout
                 android:id="@+id/btn_compress_image"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="54dp"
+                android:minHeight="50dp"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
                 android:background="@drawable/bg_card_blue"
@@ -171,30 +108,30 @@
                 android:focusable="true"
                 android:paddingLeft="12dp"
                 android:paddingRight="12dp"
-                android:paddingTop="5dp"
-                android:paddingBottom="5dp"
-                android:layout_marginBottom="6dp">
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp"
+                android:layout_marginBottom="5dp">
 
                 <TextView
-                    android:layout_width="30dp"
-                    android:layout_height="30dp"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
                     android:background="@drawable/bg_num_circle"
                     android:gravity="center"
                     android:text="1"
                     android:textColor="#2B5B84"
-                    android:textSize="12.5sp"
+                    android:textSize="12sp"
                     android:textStyle="bold"
                     android:layout_marginEnd="9dp" />
 
                 <FrameLayout
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
                     android:background="@drawable/bg_icon_box"
-                    android:layout_marginEnd="10dp">
+                    android:layout_marginEnd="9dp">
 
                     <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
+                        android:layout_width="19dp"
+                        android:layout_height="19dp"
                         android:layout_gravity="center"
                         android:src="@drawable/ic_service_image"
                         android:contentDescription="@string/service_1_title" />
@@ -211,7 +148,7 @@
                         android:layout_height="wrap_content"
                         android:text="@string/service_1_title"
                         android:textColor="#FFFFFF"
-                        android:textSize="13.5sp"
+                        android:textSize="13sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -220,7 +157,7 @@
                         android:layout_marginTop="1dp"
                         android:text="@string/service_1_desc"
                         android:textColor="#DCE8F5"
-                        android:textSize="10.5sp" />
+                        android:textSize="10sp" />
                 </LinearLayout>
 
                 <ImageView
@@ -235,7 +172,7 @@
                 android:id="@+id/btn_compress_pdf"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="54dp"
+                android:minHeight="50dp"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
                 android:background="@drawable/bg_card_orange"
@@ -244,30 +181,30 @@
                 android:focusable="true"
                 android:paddingLeft="12dp"
                 android:paddingRight="12dp"
-                android:paddingTop="5dp"
-                android:paddingBottom="5dp"
-                android:layout_marginBottom="6dp">
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp"
+                android:layout_marginBottom="5dp">
 
                 <TextView
-                    android:layout_width="30dp"
-                    android:layout_height="30dp"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
                     android:background="@drawable/bg_num_circle"
                     android:gravity="center"
                     android:text="2"
                     android:textColor="#A84F22"
-                    android:textSize="12.5sp"
+                    android:textSize="12sp"
                     android:textStyle="bold"
                     android:layout_marginEnd="9dp" />
 
                 <FrameLayout
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
                     android:background="@drawable/bg_icon_box"
-                    android:layout_marginEnd="10dp">
+                    android:layout_marginEnd="9dp">
 
                     <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
+                        android:layout_width="19dp"
+                        android:layout_height="19dp"
                         android:layout_gravity="center"
                         android:src="@drawable/ic_service_pdf"
                         android:contentDescription="@string/service_2_title" />
@@ -284,7 +221,7 @@
                         android:layout_height="wrap_content"
                         android:text="@string/service_2_title"
                         android:textColor="#FFFFFF"
-                        android:textSize="13.5sp"
+                        android:textSize="13sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -293,7 +230,7 @@
                         android:layout_marginTop="1dp"
                         android:text="@string/service_2_desc"
                         android:textColor="#FDE8DC"
-                        android:textSize="10.5sp" />
+                        android:textSize="10sp" />
                 </LinearLayout>
 
                 <ImageView
@@ -308,7 +245,7 @@
                 android:id="@+id/btn_merge_pdf"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="54dp"
+                android:minHeight="50dp"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
                 android:background="@drawable/bg_card_green"
@@ -317,30 +254,30 @@
                 android:focusable="true"
                 android:paddingLeft="12dp"
                 android:paddingRight="12dp"
-                android:paddingTop="5dp"
-                android:paddingBottom="5dp"
-                android:layout_marginBottom="6dp">
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp"
+                android:layout_marginBottom="5dp">
 
                 <TextView
-                    android:layout_width="30dp"
-                    android:layout_height="30dp"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
                     android:background="@drawable/bg_num_circle"
                     android:gravity="center"
                     android:text="3"
                     android:textColor="#27654C"
-                    android:textSize="12.5sp"
+                    android:textSize="12sp"
                     android:textStyle="bold"
                     android:layout_marginEnd="9dp" />
 
                 <FrameLayout
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
                     android:background="@drawable/bg_icon_box"
-                    android:layout_marginEnd="10dp">
+                    android:layout_marginEnd="9dp">
 
                     <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
+                        android:layout_width="19dp"
+                        android:layout_height="19dp"
                         android:layout_gravity="center"
                         android:src="@drawable/ic_service_merge"
                         android:contentDescription="@string/service_3_title" />
@@ -357,7 +294,7 @@
                         android:layout_height="wrap_content"
                         android:text="@string/service_3_title"
                         android:textColor="#FFFFFF"
-                        android:textSize="13.5sp"
+                        android:textSize="13sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -366,7 +303,7 @@
                         android:layout_marginTop="1dp"
                         android:text="@string/service_3_desc"
                         android:textColor="#DCF2E8"
-                        android:textSize="10.5sp" />
+                        android:textSize="10sp" />
                 </LinearLayout>
 
                 <ImageView
@@ -376,12 +313,12 @@
                     android:contentDescription="@null" />
             </LinearLayout>
 
-            <!-- 4. الخدمة الرابعة (التركواز): قارئ رمز QR فقط -->
+            <!-- 4. الخدمة الرابعة (التركواز): قراءة الباركود وQR Code -->
             <LinearLayout
                 android:id="@+id/btn_qr_scanner"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="54dp"
+                android:minHeight="50dp"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
                 android:background="@drawable/bg_card_teal"
@@ -390,30 +327,30 @@
                 android:focusable="true"
                 android:paddingLeft="12dp"
                 android:paddingRight="12dp"
-                android:paddingTop="5dp"
-                android:paddingBottom="5dp"
-                android:layout_marginBottom="6dp">
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp"
+                android:layout_marginBottom="5dp">
 
                 <TextView
-                    android:layout_width="30dp"
-                    android:layout_height="30dp"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
                     android:background="@drawable/bg_num_circle"
                     android:gravity="center"
                     android:text="4"
                     android:textColor="#1D5F75"
-                    android:textSize="12.5sp"
+                    android:textSize="12sp"
                     android:textStyle="bold"
                     android:layout_marginEnd="9dp" />
 
                 <FrameLayout
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
                     android:background="@drawable/bg_icon_box"
-                    android:layout_marginEnd="10dp">
+                    android:layout_marginEnd="9dp">
 
                     <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
+                        android:layout_width="19dp"
+                        android:layout_height="19dp"
                         android:layout_gravity="center"
                         android:src="@drawable/ic_service_qr"
                         android:contentDescription="@string/service_qr_title" />
@@ -430,7 +367,7 @@
                         android:layout_height="wrap_content"
                         android:text="@string/service_qr_title"
                         android:textColor="#FFFFFF"
-                        android:textSize="13.5sp"
+                        android:textSize="13sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -439,7 +376,7 @@
                         android:layout_marginTop="1dp"
                         android:text="@string/service_qr_desc"
                         android:textColor="#D6EFF6"
-                        android:textSize="10sp" />
+                        android:textSize="9.5sp" />
                 </LinearLayout>
 
                 <ImageView
@@ -454,7 +391,7 @@
                 android:id="@+id/card_portals"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="54dp"
+                android:minHeight="50dp"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
                 android:background="@drawable/bg_card_purple"
@@ -463,30 +400,30 @@
                 android:focusable="true"
                 android:paddingLeft="12dp"
                 android:paddingRight="12dp"
-                android:paddingTop="5dp"
-                android:paddingBottom="5dp"
-                android:layout_marginBottom="6dp">
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp"
+                android:layout_marginBottom="5dp">
 
                 <TextView
-                    android:layout_width="30dp"
-                    android:layout_height="30dp"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
                     android:background="@drawable/bg_num_circle"
                     android:gravity="center"
                     android:text="5"
                     android:textColor="#5E467A"
-                    android:textSize="12.5sp"
+                    android:textSize="12sp"
                     android:textStyle="bold"
                     android:layout_marginEnd="9dp" />
 
                 <FrameLayout
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
                     android:background="@drawable/bg_icon_box"
-                    android:layout_marginEnd="10dp">
+                    android:layout_marginEnd="9dp">
 
                     <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
+                        android:layout_width="19dp"
+                        android:layout_height="19dp"
                         android:layout_gravity="center"
                         android:src="@drawable/ic_service_portals"
                         android:contentDescription="@string/service_5_title" />
@@ -503,7 +440,7 @@
                         android:layout_height="wrap_content"
                         android:text="@string/service_5_title"
                         android:textColor="#FFFFFF"
-                        android:textSize="13.5sp"
+                        android:textSize="13sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -512,7 +449,80 @@
                         android:layout_marginTop="1dp"
                         android:text="@string/service_5_desc"
                         android:textColor="#EAE3F5"
-                        android:textSize="10.5sp" />
+                        android:textSize="10sp" />
+                </LinearLayout>
+
+                <ImageView
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:src="@drawable/ic_chevron_left"
+                    android:contentDescription="@null" />
+            </LinearLayout>
+
+            <!-- 6. الخدمة السادسة المستقلة (الكحلي الملكي): باركود جميع محاكم مصر -->
+            <LinearLayout
+                android:id="@+id/btn_court_barcodes"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="50dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:background="@drawable/bg_card_navy"
+                android:elevation="2dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:paddingLeft="12dp"
+                android:paddingRight="12dp"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp"
+                android:layout_marginBottom="6dp">
+
+                <TextView
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:background="@drawable/bg_num_circle"
+                    android:gravity="center"
+                    android:text="6"
+                    android:textColor="#1C355E"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:layout_marginEnd="9dp" />
+
+                <FrameLayout
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:background="@drawable/bg_icon_box"
+                    android:layout_marginEnd="9dp">
+
+                    <ImageView
+                        android:layout_width="19dp"
+                        android:layout_height="19dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_service_court_qr"
+                        android:contentDescription="@string/service_6_title" />
+                </FrameLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/service_6_title"
+                        android:textColor="#FFFFFF"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="1dp"
+                        android:text="@string/service_6_desc"
+                        android:textColor="#DBEAFE"
+                        android:textSize="10sp" />
                 </LinearLayout>
 
                 <ImageView
@@ -527,15 +537,15 @@
                 android:id="@+id/tv_status"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:paddingLeft="12dp"
-                android:paddingRight="12dp"
-                android:paddingTop="7dp"
-                android:paddingBottom="7dp"
+                android:paddingLeft="10dp"
+                android:paddingRight="10dp"
+                android:paddingTop="5dp"
+                android:paddingBottom="5dp"
                 android:background="@drawable/bg_status_pill"
                 android:textColor="#1E293B"
-                android:textSize="11.5sp"
+                android:textSize="11sp"
                 android:text="جاهز لاختيار وضغط الملفات تلقائياً..."
-                android:layout_marginBottom="6dp" />
+                android:layout_marginBottom="4dp" />
 
             <!-- شريط معلومات الحفظ في المعرض والتنزيلات -->
             <TextView
@@ -543,7 +553,7 @@
                 android:layout_height="wrap_content"
                 android:text="@string/saved_in_downloads"
                 android:textColor="#64748B"
-                android:textSize="10sp"
+                android:textSize="9.5sp"
                 android:gravity="center" />
 
             <!-- التذييل الرسمي الهادئ: Al-Hawai Tech بنفس التنسيق + بريد وعبارة تواصل قابلة للضغط -->
@@ -553,8 +563,8 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:gravity="center"
-                android:paddingTop="8dp"
-                android:paddingBottom="6dp">
+                android:paddingTop="4dp"
+                android:paddingBottom="3dp">
 
                 <TextView
                     android:id="@+id/tv_brand_credit"
@@ -562,7 +572,7 @@
                     android:layout_height="wrap_content"
                     android:text="@string/brand_credit"
                     android:textColor="#94A3B8"
-                    android:textSize="11sp"
+                    android:textSize="10.5sp"
                     android:textDirection="ltr"
                     android:gravity="center" />
 
@@ -570,17 +580,17 @@
                     android:id="@+id/tv_brand_email"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
+                    android:layout_marginTop="1dp"
                     android:background="?android:attr/selectableItemBackground"
                     android:clickable="true"
                     android:focusable="true"
                     android:paddingLeft="8dp"
                     android:paddingRight="8dp"
-                    android:paddingTop="2dp"
+                    android:paddingTop="1dp"
                     android:paddingBottom="1dp"
                     android:text="@string/brand_email"
                     android:textColor="#64748B"
-                    android:textSize="11sp"
+                    android:textSize="10.5sp"
                     android:textDirection="ltr"
                     android:gravity="center" />
 
@@ -594,10 +604,10 @@
                     android:paddingLeft="8dp"
                     android:paddingRight="8dp"
                     android:paddingTop="1dp"
-                    android:paddingBottom="3dp"
+                    android:paddingBottom="2dp"
                     android:text="@string/brand_contact_hint"
                     android:textColor="#64748B"
-                    android:textSize="10sp"
+                    android:textSize="9.5sp"
                     android:gravity="center" />
             </LinearLayout>
 

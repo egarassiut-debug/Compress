@@ -61,13 +61,13 @@
         android:layout_marginBottom="10dp"
         android:background="#E2E8F0" />
 
-    <!-- الخيار 1: المسح بالكاميرا -->
+    <!-- الخيار 1: المسح بالكاميرا (أزرق بترولي / تركواز داكن) -->
     <LinearLayout
         android:id="@+id/opt_qr_camera"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginBottom="8dp"
-        android:background="@drawable/bg_portal_card"
+        android:background="@drawable/bg_card_teal"
         android:clickable="true"
         android:focusable="true"
         android:gravity="center_vertical"
@@ -81,7 +81,7 @@
             android:layout_width="38dp"
             android:layout_height="38dp"
             android:layout_marginEnd="10dp"
-            android:background="@drawable/bg_card_teal"
+            android:background="@drawable/bg_icon_box"
             android:padding="8dp">
 
             <ImageView
@@ -101,7 +101,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="المسح بالكاميرا"
-                android:textColor="#0F2557"
+                android:textColor="#FFFFFF"
                 android:textSize="13.5sp"
                 android:textStyle="bold" />
 
@@ -110,7 +110,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="1dp"
                 android:text="توجيه الكاميرا مباشرة لقراءة QR أو الباركود الخطي"
-                android:textColor="#64748B"
+                android:textColor="#DCEEF5"
                 android:textSize="10.5sp" />
         </LinearLayout>
 
@@ -119,15 +119,15 @@
             android:layout_height="16dp"
             android:layout_marginStart="6dp"
             android:contentDescription="@null"
-            android:src="@drawable/ic_chevron_left_muted" />
+            android:src="@drawable/ic_chevron_left" />
     </LinearLayout>
 
-    <!-- الخيار 2: اختيار صورة من الاستوديو -->
+    <!-- الخيار 2: اختيار صورة من الاستوديو (بنفسجي هادئ) -->
     <LinearLayout
         android:id="@+id/opt_qr_gallery"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@drawable/bg_portal_card"
+        android:background="@drawable/bg_card_purple"
         android:clickable="true"
         android:focusable="true"
         android:gravity="center_vertical"
@@ -141,7 +141,7 @@
             android:layout_width="38dp"
             android:layout_height="38dp"
             android:layout_marginEnd="10dp"
-            android:background="@drawable/bg_card_blue"
+            android:background="@drawable/bg_icon_box"
             android:padding="8dp">
 
             <ImageView
@@ -161,7 +161,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="اختيار صورة من الاستوديو"
-                android:textColor="#0F2557"
+                android:textColor="#FFFFFF"
                 android:textSize="13.5sp"
                 android:textStyle="bold" />
 
@@ -170,7 +170,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="1dp"
                 android:text="فتح المعرض لقراءة QR أو باركود من صورة محفوظة"
-                android:textColor="#64748B"
+                android:textColor="#EDE7F6"
                 android:textSize="10.5sp" />
         </LinearLayout>
 
@@ -179,7 +179,7 @@
             android:layout_height="16dp"
             android:layout_marginStart="6dp"
             android:contentDescription="@null"
-            android:src="@drawable/ic_chevron_left_muted" />
+            android:src="@drawable/ic_chevron_left" />
     </LinearLayout>
 
     <!-- زر الإغلاق -->
