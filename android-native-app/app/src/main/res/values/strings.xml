@@ -13,7 +13,7 @@
     <string name="service_3_desc">دمج أوراق المحاضر والحوافظ بدقة A4 حادة (&lt; 500 KB)</string>
     <string name="service_qr_title">قراءة الباركود وQR Code</string>
     <string name="service_qr_desc">مسح رموز QR والباركود الخطي بالكاميرا مع النسخ وفتح الروابط</string>
-    <string name="service_5_title">البوابات القانونية</string>
+    <string name="service_5_title">منظومة النيابة ومحكمة الأسرة</string>
     <string name="service_5_desc">النيابة العامة ومحكمة الأسرة ومصر الرقمية (10 مواقع)</string>
     <string name="btn_share_app">مشاركة</string>
     <string name="saved_in_downloads">الصور تُحفظ تلقائياً في المعرض (Gallery)، وملفات الـ PDF في التنزيلات (Downloads).</string>

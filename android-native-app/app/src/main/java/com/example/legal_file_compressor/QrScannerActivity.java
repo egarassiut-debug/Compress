@@ -10,7 +10,12 @@ import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.BitmapRegionDecoder;
+import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Matrix;
+import android.graphics.Rect;
+import android.graphics.RectF;
 import android.hardware.Camera;
 import android.media.ExifInterface;
 import android.net.Uri;
@@ -40,6 +45,7 @@ import com.google.zxing.common.GlobalHistogramBinarizer;
 import com.google.zxing.common.HybridBinarizer;
 
 import java.io.InputStream;
+import java.net.URI;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
@@ -65,6 +71,7 @@ public class QrScannerActivity extends Activity implements SurfaceHolder.Callbac
     private static final int REQ_PICK_GALLERY_IMAGE = 402;
     private static final long DECODE_INTERVAL_MS = 140L;
     private static final int MAX_GALLERY_DECODE_DIM = 1600;
+    private static final int MAX_CROP_DECODE_DIM = 2200;
 
     private SurfaceView surfaceView;
     private SurfaceHolder surfaceHolder;
@@ -72,9 +79,12 @@ public class QrScannerActivity extends Activity implements SurfaceHolder.Callbac
     private View permissionPanel;
     private View galleryPanel;
     private View galleryLoading;
+    private View cropOverlay;
     private View resultOverlay;
+    private GalleryCropView galleryCropView;
     private TextView tvGalleryStatusTitle;
     private TextView tvGalleryStatusDesc;
+    private TextView tvCropErrorMsg;
     private TextView tvQrKind;
     private TextView tvQrResultText;
     private TextView tvQrHint;
@@ -83,19 +93,29 @@ public class QrScannerActivity extends Activity implements SurfaceHolder.Callbac
     private Button btnGrantPerm;
     private Button btnPickGallery;
     private Button btnSwitchCamera;
+    private Button btnCropZoomIn;
+    private Button btnCropZoomOut;
+    private Button btnCropReset;
+    private Button btnCropRead;
+    private Button btnCropCancel;
     private Button btnOpenUrl;
     private Button btnCopy;
     private Button btnRescan;
+    private Button btnRecropSame;
 
     private Camera camera;
     private int cameraId = -1;
     private boolean surfaceReady = false;
     private boolean flashEnabled = false;
     private boolean galleryMode = false;
+    private boolean launchedExternalUrl = false;
+    private boolean launchedFromCrop = false;
     private volatile boolean resultShown = false;
     private long lastDecodeTimeMs = 0L;
     private String lastDecodedText = "";
     private String detectedUrl = null;
+    private Uri cropSourceUri = null;
+    private Bitmap cropPreviewBitmap = null;
 
     private final AtomicBoolean isDecoding = new AtomicBoolean(false);
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -116,9 +136,12 @@ public class QrScannerActivity extends Activity implements SurfaceHolder.Callbac
         permissionPanel = findViewById(R.id.qr_permission_panel);
         galleryPanel = findViewById(R.id.qr_gallery_panel);
         galleryLoading = findViewById(R.id.qr_gallery_loading);
+        cropOverlay = findViewById(R.id.qr_crop_overlay);
         resultOverlay = findViewById(R.id.qr_result_overlay);
+        galleryCropView = (GalleryCropView) findViewById(R.id.qr_crop_view);
         tvGalleryStatusTitle = (TextView) findViewById(R.id.tv_gallery_status_title);
         tvGalleryStatusDesc = (TextView) findViewById(R.id.tv_gallery_status_desc);
+        tvCropErrorMsg = (TextView) findViewById(R.id.tv_crop_error_msg);
         tvQrKind = (TextView) findViewById(R.id.tv_qr_kind);
         tvQrResultText = (TextView) findViewById(R.id.tv_qr_result_text);
         tvQrHint = (TextView) findViewById(R.id.tv_qr_hint);
@@ -127,9 +150,15 @@ public class QrScannerActivity extends Activity implements SurfaceHolder.Callbac
         btnGrantPerm = (Button) findViewById(R.id.btn_qr_grant_perm);
         btnPickGallery = (Button) findViewById(R.id.btn_qr_pick_gallery);
         btnSwitchCamera = (Button) findViewById(R.id.btn_qr_switch_camera);
+        btnCropZoomIn = (Button) findViewById(R.id.btn_crop_zoom_in);
+        btnCropZoomOut = (Button) findViewById(R.id.btn_crop_zoom_out);
+        btnCropReset = (Button) findViewById(R.id.btn_crop_reset);
+        btnCropRead = (Button) findViewById(R.id.btn_crop_read);
+        btnCropCancel = (Button) findViewById(R.id.btn_crop_cancel);
         btnOpenUrl = (Button) findViewById(R.id.btn_qr_open_url);
         btnCopy = (Button) findViewById(R.id.btn_qr_copy);
         btnRescan = (Button) findViewById(R.id.btn_qr_rescan);
+        btnRecropSame = (Button) findViewById(R.id.btn_qr_recrop_same);
 
         multiFormatReader = new MultiFormatReader();
         decodeHints = new EnumMap<DecodeHintType, Object>(DecodeHintType.class);
@@ -192,6 +221,68 @@ public class QrScannerActivity extends Activity implements SurfaceHolder.Callbac
             });
         }
 
+        if (btnCropZoomIn != null) {
+            btnCropZoomIn.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (galleryCropView != null) {
+                        galleryCropView.zoomInStep();
+                    }
+                }
+            });
+        }
+
+        if (btnCropZoomOut != null) {
+            btnCropZoomOut.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (galleryCropView != null) {
+                        galleryCropView.zoomOutStep();
+                    }
+                }
+            });
+        }
+
+        if (btnCropReset != null) {
+            btnCropReset.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (galleryCropView != null) {
+                        galleryCropView.resetViewAndCrop();
+                    }
+                }
+            });
+        }
+
+        if (btnCropRead != null) {
+            btnCropRead.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    decodeSelectedCropRegion();
+                }
+            });
+        }
+
+        if (btnCropCancel != null) {
+            btnCropCancel.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    launchedFromCrop = false;
+                    clearCropState();
+                    showGalleryPromptPanel(false);
+                }
+            });
+        }
+
+        if (btnRecropSame != null) {
+            btnRecropSame.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    returnToCropScreen(false);
+                }
+            });
+        }
+
         if (btnSwitchCamera != null) {
             btnSwitchCamera.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -245,6 +336,9 @@ public class QrScannerActivity extends Activity implements SurfaceHolder.Callbac
     }
 
     private void showGalleryPromptPanel(boolean notFoundError) {
+        if (cropOverlay != null) {
+            cropOverlay.setVisibility(View.GONE);
+        }
         if (galleryPanel != null) {
             galleryPanel.setVisibility(View.VISIBLE);
         }
@@ -268,7 +362,7 @@ public class QrScannerActivity extends Activity implements SurfaceHolder.Callbac
             }
             if (tvGalleryStatusDesc != null) {
                 tvGalleryStatusDesc.setText(
-                    "اختر صورة تحتوي على رمز QR أو باركود خطي لتحليلها محلياً بدون إنترنت.");
+                    "اختر صورة تحتوي على رمز QR أو باركود خطي، ثم حدد الجزء المطلوب قراءته بدقة بدون إنترنت.");
             }
             if (btnPickGallery != null) {
                 btnPickGallery.setText("اختيار صورة من الاستوديو");
@@ -300,7 +394,10 @@ public class QrScannerActivity extends Activity implements SurfaceHolder.Callbac
 
     private void switchToCameraMode() {
         galleryMode = false;
+        launchedExternalUrl = false;
+        launchedFromCrop = false;
         resultShown = false;
+        clearCropState();
         if (galleryPanel != null) {
             galleryPanel.setVisibility(View.GONE);
         }
@@ -333,18 +430,25 @@ public class QrScannerActivity extends Activity implements SurfaceHolder.Callbac
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_PICK_GALLERY_IMAGE) {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
-                processGalleryImageUri(data.getData());
+                openCropScreenForImageUri(data.getData());
             } else if (galleryMode && !resultShown) {
+                if (cropOverlay != null && cropOverlay.getVisibility() == View.VISIBLE
+                        && cropPreviewBitmap != null && !cropPreviewBitmap.isRecycled()) {
+                    // الإبقاء على شاشة القص الحالية إذا ألغى المستخدم اختيار صورة بديلة
+                    return;
+                }
                 showGalleryPromptPanel(false);
             }
         }
     }
 
-    private void processGalleryImageUri(final Uri imageUri) {
+    private void openCropScreenForImageUri(final Uri imageUri) {
         if (imageUri == null || decodeExecutor == null || decodeExecutor.isShutdown()) {
             return;
         }
+        launchedFromCrop = false;
         resultShown = false;
+        clearCropState();
         if (resultOverlay != null) {
             resultOverlay.setVisibility(View.GONE);
         }
@@ -358,13 +462,91 @@ public class QrScannerActivity extends Activity implements SurfaceHolder.Callbac
         decodeExecutor.execute(new Runnable() {
             @Override
             public void run() {
+                Bitmap preview = null;
+                try {
+                    preview = loadOrientedBitmapFromUri(imageUri);
+                } catch (Exception ignored) {
+                    preview = null;
+                }
+                final Bitmap loadedPreview = preview;
+                mainHandler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isFinishing() || isDestroyed()) {
+                            if (loadedPreview != null && !loadedPreview.isRecycled()) {
+                                loadedPreview.recycle();
+                            }
+                            return;
+                        }
+                        if (galleryLoading != null) {
+                            galleryLoading.setVisibility(View.GONE);
+                        }
+                        if (loadedPreview == null) {
+                            showGalleryPromptPanel(true);
+                            Toast.makeText(
+                                QrScannerActivity.this,
+                                "تعذر فتح الصورة المختارة، جرّب صورة أخرى",
+                                Toast.LENGTH_SHORT
+                            ).show();
+                            return;
+                        }
+                        cropSourceUri = imageUri;
+                        cropPreviewBitmap = loadedPreview;
+                        if (tvCropErrorMsg != null) {
+                            tvCropErrorMsg.setVisibility(View.GONE);
+                        }
+                        if (galleryCropView != null) {
+                            galleryCropView.setImageBitmap(loadedPreview);
+                        }
+                        if (cropOverlay != null) {
+                            cropOverlay.setVisibility(View.VISIBLE);
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    private void decodeSelectedCropRegion() {
+        if (cropSourceUri == null || galleryCropView == null
+                || decodeExecutor == null || decodeExecutor.isShutdown()) {
+            return;
+        }
+        final RectF normCrop = galleryCropView.getNormalizedCropRect();
+        if (normCrop == null) {
+            Toast.makeText(this, "يرجى وضع إطار القص فوق جزء من الصورة أولاً", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final Uri targetUri = cropSourceUri;
+        if (tvCropErrorMsg != null) {
+            tvCropErrorMsg.setVisibility(View.GONE);
+        }
+        if (galleryLoading != null) {
+            galleryLoading.setVisibility(View.VISIBLE);
+        }
+
+        decodeExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
                 Result decoded = null;
                 boolean ioError = false;
                 try {
-                    decoded = decodeCodeFromImageUri(imageUri);
+                    Bitmap cropped = extractExactCroppedBitmap(targetUri, normCrop);
+                    if (cropped != null) {
+                        try {
+                            decoded = decodeCroppedBitmapWithZxing(cropped);
+                        } finally {
+                            if (!cropped.isRecycled()) {
+                                cropped.recycle();
+                            }
+                        }
+                    } else {
+                        ioError = true;
+                    }
                 } catch (Exception e) {
                     ioError = true;
                 }
+
                 final Result finalResult = decoded;
                 final boolean hadError = ioError;
                 mainHandler.post(new Runnable() {
@@ -378,21 +560,336 @@ public class QrScannerActivity extends Activity implements SurfaceHolder.Callbac
                         }
                         if (finalResult != null && finalResult.getText() != null
                                 && !finalResult.getText().trim().isEmpty()) {
-                            onCodeDecoded(finalResult);
+                            handleDecodedPayload(finalResult.getBarcodeFormat(), finalResult.getText(), true);
                         } else {
-                            showGalleryPromptPanel(true);
+                            if (tvCropErrorMsg != null) {
+                                tvCropErrorMsg.setText(
+                                    hadError
+                                        ? "تعذر قص الجزء المحدد من الصورة. أعد التحديد وحاول مرة أخرى."
+                                        : "لم يتم العثور على باركود في الجزء المحدد. حرّك الإطار أو كبّر الصورة وأعد المحاولة.");
+                                tvCropErrorMsg.setVisibility(View.VISIBLE);
+                            }
                             Toast.makeText(
                                 QrScannerActivity.this,
                                 hadError
-                                    ? "تعذر قراءة ملف الصورة المختار، جرّب صورة أخرى"
-                                    : "لم يتم العثور على باركود أو QR Code في الصورة",
-                                Toast.LENGTH_SHORT
+                                    ? "تعذر استخراج الجزء المحدد من الصورة، أعد المحاولة"
+                                    : "لم يتم العثور على باركود في الجزء المحدد، حرّك الإطار وحاول مرة أخرى",
+                                Toast.LENGTH_LONG
                             ).show();
                         }
                     }
                 });
             }
         });
+    }
+
+    private Result decodeCroppedBitmapWithZxing(Bitmap cropped) {
+        if (cropped == null || cropped.isRecycled()) return null;
+
+        // 1. المحاولة المباشرة بالدقة الكاملة للجزء المقصوص
+        Result direct = decodeSingleFromBitmap(cropped, true);
+        if (direct != null) {
+            return direct;
+        }
+
+        // 2. التدوير 90 درجة لدعم الباركودات العمودية
+        Bitmap rot90 = rotateBitmap(cropped, 90f);
+        if (rot90 != null) {
+            try {
+                Result rotRes = decodeSingleFromBitmap(rot90, true);
+                if (rotRes != null) {
+                    return rotRes;
+                }
+            } finally {
+                if (rot90 != cropped && !rot90.isRecycled()) {
+                    rot90.recycle();
+                }
+            }
+        }
+
+        // 3. إضافة هامش أبيض (Quiet Zone) عند قص المستخدم لحافة الباركود تماماً
+        Bitmap padded = createWithWhiteQuietZone(cropped);
+        if (padded != null) {
+            try {
+                Result padRes = decodeSingleFromBitmap(padded, true);
+                if (padRes != null) {
+                    return padRes;
+                }
+                Bitmap padRot90 = rotateBitmap(padded, 90f);
+                if (padRot90 != null) {
+                    try {
+                        Result padRotRes = decodeSingleFromBitmap(padRot90, true);
+                        if (padRotRes != null) {
+                            return padRotRes;
+                        }
+                    } finally {
+                        if (padRot90 != padded && !padRot90.isRecycled()) {
+                            padRot90.recycle();
+                        }
+                    }
+                }
+            } finally {
+                if (!padded.isRecycled()) {
+                    padded.recycle();
+                }
+            }
+        }
+
+        // 4. تصغير لطيف فقط إذا كان الجزء المقصوص كبيراً جداً (> 1100 بكسل) لتحسين ثبات بعض الرموز عالية الكثافة
+        int maxDim = Math.max(cropped.getWidth(), cropped.getHeight());
+        if (maxDim > 1100) {
+            float scale = 900f / maxDim;
+            int sw = Math.max(120, Math.round(cropped.getWidth() * scale));
+            int sh = Math.max(120, Math.round(cropped.getHeight() * scale));
+            Bitmap scaled = Bitmap.createScaledBitmap(cropped, sw, sh, true);
+            if (scaled != null) {
+                try {
+                    Result scaledRes = decodeSingleFromBitmap(scaled, true);
+                    if (scaledRes != null) {
+                        return scaledRes;
+                    }
+                } finally {
+                    if (scaled != cropped && !scaled.isRecycled()) {
+                        scaled.recycle();
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private Bitmap createWithWhiteQuietZone(Bitmap src) {
+        if (src == null || src.isRecycled()) return null;
+        int w = src.getWidth();
+        int h = src.getHeight();
+        if (w <= 0 || h <= 0) return null;
+        int pad = Math.max(24, Math.min(96, Math.max(w, h) / 10));
+        if (w + 2 * pad > MAX_CROP_DECODE_DIM || h + 2 * pad > MAX_CROP_DECODE_DIM) {
+            return null;
+        }
+        try {
+            Bitmap out = Bitmap.createBitmap(w + 2 * pad, h + 2 * pad, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(out);
+            canvas.drawColor(Color.WHITE);
+            canvas.drawBitmap(src, pad, pad, null);
+            return out;
+        } catch (OutOfMemoryError ignored) {
+            return null;
+        }
+    }
+
+    /**
+     * يستخرج الجزء المحدد بدقة من الصورة الأصلية دون تقليل غير مبرر للدقة:
+     * - يحول الإحداثيات النسبية [0..1] للصورة المعتدلة إلى إحداثيات الملف الأصلي قبل التدوير (عكس EXIF).
+     * - يستخدم BitmapRegionDecoder لاستخراج المنطقة مباشرة بالدقة الكاملة.
+     * - يوفّر مساراً بديلاً آمناً في حال عدم دعم التنسيق من BitmapRegionDecoder.
+     */
+    private Bitmap extractExactCroppedBitmap(Uri uri, RectF normCrop) throws Exception {
+        BitmapFactory.Options boundsOpts = new BitmapFactory.Options();
+        boundsOpts.inJustDecodeBounds = true;
+        InputStream boundsStream = null;
+        try {
+            boundsStream = getContentResolver().openInputStream(uri);
+            if (boundsStream == null) return null;
+            BitmapFactory.decodeStream(boundsStream, null, boundsOpts);
+        } finally {
+            if (boundsStream != null) {
+                try { boundsStream.close(); } catch (Exception ignored) {}
+            }
+        }
+
+        int rawW = boundsOpts.outWidth;
+        int rawH = boundsOpts.outHeight;
+        if (rawW <= 0 || rawH <= 0) {
+            return null;
+        }
+
+        int exifOrientation = readExifOrientation(uri);
+        boolean swapsDimensions = (
+            exifOrientation == ExifInterface.ORIENTATION_ROTATE_90
+                || exifOrientation == ExifInterface.ORIENTATION_ROTATE_270
+                || exifOrientation == ExifInterface.ORIENTATION_TRANSPOSE
+                || exifOrientation == ExifInterface.ORIENTATION_TRANSVERSE
+        );
+        int uprightW = swapsDimensions ? rawH : rawW;
+        int uprightH = swapsDimensions ? rawW : rawH;
+
+        int uLeft = Math.max(0, Math.min(uprightW - 1, Math.round(normCrop.left * uprightW)));
+        int uTop = Math.max(0, Math.min(uprightH - 1, Math.round(normCrop.top * uprightH)));
+        int uRight = Math.max(uLeft + 1, Math.min(uprightW, Math.round(normCrop.right * uprightW)));
+        int uBottom = Math.max(uTop + 1, Math.min(uprightH, Math.round(normCrop.bottom * uprightH)));
+
+        Rect rawCropRect = mapUprightRectToRaw(
+            uLeft, uTop, uRight, uBottom, rawW, rawH, exifOrientation);
+
+        // محاولة الاستخراج المباشر بأعلى دقة عبر BitmapRegionDecoder
+        Bitmap regionBmp = decodeRegionSafely(uri, rawCropRect);
+        if (regionBmp != null) {
+            return applyExifOrientation(regionBmp, exifOrientation);
+        }
+
+        // مسار بديل آمن إذا لم يدعم BitmapRegionDecoder هذا التنسيق
+        Bitmap fullOriented = loadOrientedBitmapFromUri(uri);
+        if (fullOriented == null) {
+            return null;
+        }
+        try {
+            int fw = fullOriented.getWidth();
+            int fh = fullOriented.getHeight();
+            int fl = Math.max(0, Math.min(fw - 1, Math.round(normCrop.left * fw)));
+            int ft = Math.max(0, Math.min(fh - 1, Math.round(normCrop.top * fh)));
+            int fr = Math.max(fl + 1, Math.min(fw, Math.round(normCrop.right * fw)));
+            int fb = Math.max(ft + 1, Math.min(fh, Math.round(normCrop.bottom * fh)));
+            Bitmap sliced = Bitmap.createBitmap(fullOriented, fl, ft, fr - fl, fb - ft);
+            if (sliced != fullOriented && !fullOriented.isRecycled()) {
+                fullOriented.recycle();
+            }
+            return sliced;
+        } catch (OutOfMemoryError ignored) {
+            return fullOriented;
+        }
+    }
+
+    private Rect mapUprightRectToRaw(
+            int uLeft, int uTop, int uRight, int uBottom,
+            int rawW, int rawH, int exifOrientation) {
+        int rLeft;
+        int rTop;
+        int rRight;
+        int rBottom;
+        switch (exifOrientation) {
+            case ExifInterface.ORIENTATION_ROTATE_90:
+                rLeft = uTop;
+                rTop = rawH - uRight;
+                rRight = uBottom;
+                rBottom = rawH - uLeft;
+                break;
+            case ExifInterface.ORIENTATION_ROTATE_180:
+                rLeft = rawW - uRight;
+                rTop = rawH - uBottom;
+                rRight = rawW - uLeft;
+                rBottom = rawH - uTop;
+                break;
+            case ExifInterface.ORIENTATION_ROTATE_270:
+                rLeft = rawW - uBottom;
+                rTop = uLeft;
+                rRight = rawW - uTop;
+                rBottom = uRight;
+                break;
+            case ExifInterface.ORIENTATION_FLIP_HORIZONTAL:
+                rLeft = rawW - uRight;
+                rTop = uTop;
+                rRight = rawW - uLeft;
+                rBottom = uBottom;
+                break;
+            case ExifInterface.ORIENTATION_FLIP_VERTICAL:
+                rLeft = uLeft;
+                rTop = rawH - uBottom;
+                rRight = uRight;
+                rBottom = rawH - uTop;
+                break;
+            case ExifInterface.ORIENTATION_TRANSPOSE:
+                rLeft = uTop;
+                rTop = uLeft;
+                rRight = uBottom;
+                rBottom = uRight;
+                break;
+            case ExifInterface.ORIENTATION_TRANSVERSE:
+                rLeft = rawW - uBottom;
+                rTop = rawH - uRight;
+                rRight = rawW - uTop;
+                rBottom = rawH - uLeft;
+                break;
+            default:
+                rLeft = uLeft;
+                rTop = uTop;
+                rRight = uRight;
+                rBottom = uBottom;
+                break;
+        }
+        rLeft = Math.max(0, Math.min(rawW - 1, rLeft));
+        rTop = Math.max(0, Math.min(rawH - 1, rTop));
+        rRight = Math.max(rLeft + 1, Math.min(rawW, rRight));
+        rBottom = Math.max(rTop + 1, Math.min(rawH, rBottom));
+        return new Rect(rLeft, rTop, rRight, rBottom);
+    }
+
+    private Bitmap decodeRegionSafely(Uri uri, Rect rawCropRect) {
+        InputStream stream = null;
+        BitmapRegionDecoder decoder = null;
+        try {
+            stream = getContentResolver().openInputStream(uri);
+            if (stream == null) return null;
+            decoder = BitmapRegionDecoder.newInstance(stream, false);
+            if (decoder == null) return null;
+
+            int inSample = 1;
+            int maxRegionDim = Math.max(rawCropRect.width(), rawCropRect.height());
+            while (maxRegionDim / inSample > MAX_CROP_DECODE_DIM) {
+                inSample *= 2;
+            }
+
+            for (int attempt = 0; attempt < 3; attempt++) {
+                try {
+                    BitmapFactory.Options opts = new BitmapFactory.Options();
+                    opts.inSampleSize = inSample;
+                    opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
+                    Bitmap bmp = decoder.decodeRegion(rawCropRect, opts);
+                    if (bmp != null) {
+                        return bmp;
+                    }
+                } catch (OutOfMemoryError oom) {
+                    inSample *= 2;
+                }
+            }
+            return null;
+        } catch (Exception ignored) {
+            return null;
+        } finally {
+            if (decoder != null) {
+                try { decoder.recycle(); } catch (Exception ignored) {}
+            }
+            if (stream != null) {
+                try { stream.close(); } catch (Exception ignored) {}
+            }
+        }
+    }
+
+    private void returnToCropScreen(boolean showRetryHint) {
+        resultShown = false;
+        lastDecodedText = "";
+        detectedUrl = null;
+        if (resultOverlay != null) {
+            resultOverlay.setVisibility(View.GONE);
+        }
+        if (cropPreviewBitmap != null && !cropPreviewBitmap.isRecycled() && cropOverlay != null) {
+            if (tvCropErrorMsg != null) {
+                tvCropErrorMsg.setVisibility(showRetryHint ? View.VISIBLE : View.GONE);
+            }
+            cropOverlay.setVisibility(View.VISIBLE);
+        } else {
+            launchedFromCrop = false;
+            showGalleryPromptPanel(false);
+        }
+    }
+
+    private void clearCropState() {
+        cropSourceUri = null;
+        if (tvCropErrorMsg != null) {
+            tvCropErrorMsg.setVisibility(View.GONE);
+        }
+        if (cropOverlay != null) {
+            cropOverlay.setVisibility(View.GONE);
+        }
+        if (galleryCropView != null) {
+            galleryCropView.clear();
+        }
+        if (cropPreviewBitmap != null) {
+            if (!cropPreviewBitmap.isRecycled()) {
+                cropPreviewBitmap.recycle();
+            }
+            cropPreviewBitmap = null;
+        }
     }
 
     private Result decodeCodeFromImageUri(Uri uri) throws Exception {
@@ -584,11 +1081,11 @@ public class QrScannerActivity extends Activity implements SurfaceHolder.Callbac
                 break;
             case ExifInterface.ORIENTATION_TRANSPOSE:
                 matrix.postRotate(90f);
-                matrix.preScale(-1f, 1f);
+                matrix.postScale(-1f, 1f);
                 break;
             case ExifInterface.ORIENTATION_TRANSVERSE:
                 matrix.postRotate(270f);
-                matrix.preScale(-1f, 1f);
+                matrix.postScale(-1f, 1f);
                 break;
             default:
                 return src;
@@ -654,6 +1151,31 @@ public class QrScannerActivity extends Activity implements SurfaceHolder.Callbac
     @Override
     protected void onResume() {
         super.onResume();
+        if (launchedExternalUrl) {
+            launchedExternalUrl = false;
+            resultShown = false;
+            lastDecodedText = "";
+            detectedUrl = null;
+            lastDecodeTimeMs = System.currentTimeMillis() + 650L;
+            if (resultOverlay != null) {
+                resultOverlay.setVisibility(View.GONE);
+            }
+            if (launchedFromCrop
+                    && cropPreviewBitmap != null && !cropPreviewBitmap.isRecycled()
+                    && cropOverlay != null) {
+                returnToCropScreen(false);
+            } else if (galleryMode) {
+                launchedFromCrop = false;
+                showGalleryPromptPanel(false);
+            } else {
+                if (guideOverlay != null) {
+                    guideOverlay.setVisibility(View.VISIBLE);
+                }
+                if (tvQrHint != null) {
+                    tvQrHint.setVisibility(View.VISIBLE);
+                }
+            }
+        }
         if (!galleryMode && hasCameraPermission() && surfaceReady && !resultShown) {
             openCameraAndStartPreview();
         }
@@ -666,8 +1188,26 @@ public class QrScannerActivity extends Activity implements SurfaceHolder.Callbac
     }
 
     @Override
+    public void onBackPressed() {
+        if (resultOverlay != null && resultOverlay.getVisibility() == View.VISIBLE
+                && launchedFromCrop
+                && cropPreviewBitmap != null && !cropPreviewBitmap.isRecycled()) {
+            returnToCropScreen(false);
+            return;
+        }
+        if (cropOverlay != null && cropOverlay.getVisibility() == View.VISIBLE) {
+            launchedFromCrop = false;
+            clearCropState();
+            showGalleryPromptPanel(false);
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    @Override
     protected void onDestroy() {
         releaseCamera();
+        clearCropState();
         if (decodeExecutor != null) {
             decodeExecutor.shutdownNow();
             decodeExecutor = null;
@@ -973,12 +1513,15 @@ public class QrScannerActivity extends Activity implements SurfaceHolder.Callbac
 
     private void onCodeDecoded(Result result) {
         if (resultShown || result == null || result.getText() == null) return;
-        String text = result.getText().trim();
-        if (text.isEmpty()) return;
+        handleDecodedPayload(result.getBarcodeFormat(), result.getText(), false);
+    }
+
+    private void handleDecodedPayload(BarcodeFormat format, String rawText, boolean fromCrop) {
+        if (resultShown || rawText == null || rawText.trim().isEmpty()) return;
 
         resultShown = true;
-        lastDecodedText = text;
-        detectedUrl = extractUrlIfPresent(text);
+        launchedFromCrop = fromCrop;
+        lastDecodedText = rawText;
 
         stopPreviewOnly();
 
@@ -986,19 +1529,72 @@ public class QrScannerActivity extends Activity implements SurfaceHolder.Callbac
             surfaceView.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
         } catch (Exception ignored) {}
 
-        tvQrKind.setText(classifyCodeResult(result.getBarcodeFormat(), text));
-        tvQrResultText.setText(text);
-        btnCopy.setText("نسخ");
+        UrlEvaluation urlEval = evaluateUrlContent(rawText);
+        if (urlEval.status == UrlEvaluation.STATUS_VALID && urlEval.normalizedUrl != null) {
+            detectedUrl = urlEval.normalizedUrl;
+            openUrlDirectly(format, rawText, urlEval.normalizedUrl);
+            return;
+        }
+
+        detectedUrl = null;
+        boolean malformedUrl = (urlEval.status == UrlEvaluation.STATUS_INVALID);
+        showDecodedResultCard(format, rawText, null, malformedUrl);
+        if (malformedUrl) {
+            Toast.makeText(
+                this,
+                "الرابط المستخرج غير صالح للفتح المباشر، يمكنك مراجعته أو نسخه",
+                Toast.LENGTH_LONG
+            ).show();
+        }
+    }
+
+    private void openUrlDirectly(BarcodeFormat format, String rawText, String validUrl) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(validUrl));
+            launchedExternalUrl = true;
+            startActivity(intent);
+        } catch (Exception e) {
+            launchedExternalUrl = false;
+            Toast.makeText(
+                this,
+                "تعذر فتح الرابط مباشرة: لا يوجد متصفح مناسب أو تعذر تشغيل الرابط",
+                Toast.LENGTH_LONG
+            ).show();
+            showDecodedResultCard(format, rawText, validUrl, false);
+        }
+    }
+
+    private void showDecodedResultCard(
+            BarcodeFormat format,
+            String rawText,
+            String validUrl,
+            boolean malformedUrl) {
+        detectedUrl = validUrl;
+        if (malformedUrl) {
+            tvQrKind.setText(formatBadgeName(format) + " • رابط غير صالح");
+        } else {
+            tvQrKind.setText(classifyCodeResult(format, rawText, validUrl != null));
+        }
+        tvQrResultText.setText(rawText);
+        btnCopy.setText("نسخ النص");
         btnRescan.setText(galleryMode ? "اختيار صورة أخرى" : "مسح جديد");
 
         if (btnOpenUrl != null) {
-            btnOpenUrl.setVisibility(detectedUrl != null ? View.VISIBLE : View.GONE);
+            btnOpenUrl.setVisibility(validUrl != null ? View.VISIBLE : View.GONE);
+        }
+        if (btnRecropSame != null) {
+            btnRecropSame.setVisibility(
+                (launchedFromCrop && cropPreviewBitmap != null && !cropPreviewBitmap.isRecycled())
+                    ? View.VISIBLE : View.GONE);
         }
         if (galleryPanel != null) {
             galleryPanel.setVisibility(View.GONE);
         }
         if (galleryLoading != null) {
             galleryLoading.setVisibility(View.GONE);
+        }
+        if (cropOverlay != null) {
+            cropOverlay.setVisibility(View.GONE);
         }
         resultOverlay.setVisibility(View.VISIBLE);
         if (tvQrHint != null) {
@@ -1024,40 +1620,127 @@ public class QrScannerActivity extends Activity implements SurfaceHolder.Callbac
         }
     }
 
-    private String classifyCodeResult(BarcodeFormat format, String text) {
+    private String classifyCodeResult(BarcodeFormat format, String text, boolean isValidUrl) {
         String badge = formatBadgeName(format);
-        String lower = text.toLowerCase(Locale.US);
-        if (extractUrlIfPresent(text) != null) {
+        String trimmed = text.trim();
+        String lower = trimmed.toLowerCase(Locale.US);
+        if (isValidUrl) {
             return badge + " • رابط إلكتروني";
         } else if (lower.startsWith("wifi:")) {
             return badge + " • شبكة واي فاي";
         } else if (lower.startsWith("begin:vcard") || lower.startsWith("mecard:")) {
             return badge + " • جهة اتصال";
-        } else if (text.matches("\\d{6,20}")) {
+        } else if (trimmed.matches("\\d{6,20}")) {
             return badge + " • رقم مرجعي / تسلسلي";
         }
         return badge + " • نص / بيانات";
     }
 
-    private String extractUrlIfPresent(String text) {
-        String trimmed = text.trim();
+    private static final class UrlEvaluation {
+        static final int STATUS_NONE = 0;
+        static final int STATUS_VALID = 1;
+        static final int STATUS_INVALID = 2;
+
+        final int status;
+        final String normalizedUrl;
+
+        UrlEvaluation(int status, String normalizedUrl) {
+            this.status = status;
+            this.normalizedUrl = normalizedUrl;
+        }
+    }
+
+    private UrlEvaluation evaluateUrlContent(String rawText) {
+        if (rawText == null) {
+            return new UrlEvaluation(UrlEvaluation.STATUS_NONE, null);
+        }
+        String trimmed = rawText.trim();
+        if (trimmed.isEmpty()) {
+            return new UrlEvaluation(UrlEvaluation.STATUS_NONE, null);
+        }
         String lower = trimmed.toLowerCase(Locale.US);
+
         if (lower.startsWith("http://") || lower.startsWith("https://")) {
-            return trimmed;
+            if (containsWhitespaceOrControl(trimmed)) {
+                return new UrlEvaluation(UrlEvaluation.STATUS_INVALID, null);
+            }
+            int schemeLen = lower.startsWith("https://") ? 8 : 7;
+            String normalized = lower.substring(0, schemeLen) + trimmed.substring(schemeLen);
+            if (isValidWebUrl(normalized)) {
+                return new UrlEvaluation(UrlEvaluation.STATUS_VALID, normalized);
+            }
+            return new UrlEvaluation(UrlEvaluation.STATUS_INVALID, null);
         }
+
         if (lower.startsWith("www.")) {
-            return "https://" + trimmed;
+            if (containsWhitespaceOrControl(trimmed)) {
+                return new UrlEvaluation(UrlEvaluation.STATUS_INVALID, null);
+            }
+            String normalized = "https://" + trimmed;
+            if (isValidWebUrl(normalized)) {
+                return new UrlEvaluation(UrlEvaluation.STATUS_VALID, normalized);
+            }
+            return new UrlEvaluation(UrlEvaluation.STATUS_INVALID, null);
         }
-        return null;
+
+        if (lower.startsWith("http:") || lower.startsWith("https:")) {
+            return new UrlEvaluation(UrlEvaluation.STATUS_INVALID, null);
+        }
+
+        return new UrlEvaluation(UrlEvaluation.STATUS_NONE, null);
+    }
+
+    private boolean containsWhitespaceOrControl(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (Character.isWhitespace(c) || c < 0x20 || c == 0x7F) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isValidWebUrl(String url) {
+        try {
+            URI parsed = new URI(url);
+            String scheme = parsed.getScheme();
+            if (scheme == null || (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme))) {
+                return false;
+            }
+            Uri androidUri = Uri.parse(url);
+            String host = androidUri.getHost();
+            if (host == null || host.isEmpty()) {
+                return false;
+            }
+            if (host.startsWith(".") || host.endsWith(".") || host.contains("..")) {
+                return false;
+            }
+            if (!"localhost".equalsIgnoreCase(host) && host.indexOf('.') <= 0) {
+                return false;
+            }
+            int port = androidUri.getPort();
+            if (port != -1 && (port < 1 || port > 65535)) {
+                return false;
+            }
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private void openDetectedUrl() {
         if (detectedUrl == null || detectedUrl.isEmpty()) return;
         try {
             Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(detectedUrl));
+            launchedExternalUrl = true;
             startActivity(intent);
         } catch (Exception e) {
-            Toast.makeText(this, "تعذر فتح الرابط: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+            launchedExternalUrl = false;
+            Toast.makeText(
+                this,
+                "تعذر فتح الرابط: لا يوجد متصفح مناسب على هذا الجهاز",
+                Toast.LENGTH_SHORT
+            ).show();
         }
     }
 
@@ -1073,7 +1756,7 @@ public class QrScannerActivity extends Activity implements SurfaceHolder.Callbac
                     @Override
                     public void run() {
                         if (btnCopy != null && resultShown) {
-                            btnCopy.setText("نسخ");
+                            btnCopy.setText("نسخ النص");
                         }
                     }
                 }, 1500);
@@ -1084,11 +1767,14 @@ public class QrScannerActivity extends Activity implements SurfaceHolder.Callbac
     }
 
     private void resumeScanning() {
+        launchedExternalUrl = false;
+        launchedFromCrop = false;
         resultShown = false;
         lastDecodedText = "";
         detectedUrl = null;
         resultOverlay.setVisibility(View.GONE);
         if (galleryMode) {
+            clearCropState();
             showGalleryPromptPanel(false);
             openGalleryImagePicker();
             return;
