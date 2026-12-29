@@ -72,6 +72,12 @@ public class MainActivity extends Activity {
     private View btnQrScanner;
     private Button btnShareAppHeader;
     private View cardPortals;
+    private View btnEditTargetImage;
+    private View btnEditTargetPdf;
+    private View btnEditTargetMerge;
+    private TextView tvTargetImageBadge;
+    private TextView tvTargetPdfBadge;
+    private TextView tvTargetMergeBadge;
 
     // عناصر مربع حوار تأكيد الحفظ المركزي (3 ثوانٍ تلقائياً مع إغلاق يدوي × وتعديل الاسم وفتح الملف)
     private View layoutSaveDialogOverlay;
@@ -188,6 +194,13 @@ public class MainActivity extends Activity {
         btnQrScanner = findViewById(R.id.btn_qr_scanner);
         btnShareAppHeader = (Button) findViewById(R.id.btn_share_app_header);
         cardPortals = findViewById(R.id.card_portals);
+        btnEditTargetImage = findViewById(R.id.btn_edit_target_image);
+        btnEditTargetPdf = findViewById(R.id.btn_edit_target_pdf);
+        btnEditTargetMerge = findViewById(R.id.btn_edit_target_merge);
+        tvTargetImageBadge = (TextView) findViewById(R.id.tv_target_image_badge);
+        tvTargetPdfBadge = (TextView) findViewById(R.id.tv_target_pdf_badge);
+        tvTargetMergeBadge = (TextView) findViewById(R.id.tv_target_merge_badge);
+        updateTargetSizeBadges();
         View tvBrandEmail = findViewById(R.id.tv_brand_email);
         View tvBrandContact = findViewById(R.id.tv_brand_contact);
 
@@ -217,21 +230,21 @@ public class MainActivity extends Activity {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR2) {
                     intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                 }
-                startActivityForResult(Intent.createChooser(intent, "اختر صورة أو أكثر لضغطها (< 500 KB)"), REQ_PICK_IMAGE);
+                startActivityForResult(Intent.createChooser(intent, "اختر صورة أو أكثر لضغطها (< " + getTargetImageKb() + " KB)"), REQ_PICK_IMAGE);
             }
         });
 
-        // 2. تصغير حجم ملف PDF (< 500 KB) مع حفظ تلقائي فوري ورسالة 3 ثوانٍ
+        // 2. تصغير حجم ملف PDF مع حفظ تلقائي فوري ورسالة 3 ثوانٍ
         btnCompressPdf.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
                 intent.setType("application/pdf");
-                startActivityForResult(Intent.createChooser(intent, "اختر ملف PDF لتصغير حجمه (< 500 KB)"), REQ_PICK_PDF);
+                startActivityForResult(Intent.createChooser(intent, "اختر ملف PDF لتصغير حجمه (< " + getTargetPdfKb() + " KB)"), REQ_PICK_PDF);
             }
         });
 
-        // 3. دمج الصور في ملف PDF واحد (< 500 KB) مع حفظ تلقائي فوري ورسالة 3 ثوانٍ
+        // 3. دمج الصور في ملف PDF واحد مع حفظ تلقائي فوري ورسالة 3 ثوانٍ
         btnMergePdf.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -240,9 +253,35 @@ public class MainActivity extends Activity {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR2) {
                     intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                 }
-                startActivityForResult(Intent.createChooser(intent, "اختر صور المستندات لدمجها في PDF (< 500 KB)"), REQ_MERGE_IMAGES);
+                startActivityForResult(Intent.createChooser(intent, "اختر صور المستندات لدمجها في PDF (< " + getTargetPdfKb() + " KB)"), REQ_MERGE_IMAGES);
             }
         });
+
+        // أزرار تعديل الحجم المستهدف (أيقونة القلم بجانب القيمة)
+        if (btnEditTargetImage != null) {
+            btnEditTargetImage.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    showEditTargetSizeDialog(true);
+                }
+            });
+        }
+        if (btnEditTargetPdf != null) {
+            btnEditTargetPdf.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    showEditTargetSizeDialog(false);
+                }
+            });
+        }
+        if (btnEditTargetMerge != null) {
+            btnEditTargetMerge.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    showEditTargetSizeDialog(false);
+                }
+            });
+        }
 
         // زر مشاركة التطبيق العلوي الوحيد
         if (btnShareAppHeader != null) {
@@ -288,11 +327,177 @@ public class MainActivity extends Activity {
     }
 
     private int getTargetImageKb() {
-        return getSharedPreferences("manzoma_prefs", MODE_PRIVATE).getInt("manzoma_target_image_kb_v2", UNIFIED_TARGET_KB);
+        int val = getSharedPreferences("manzoma_prefs", MODE_PRIVATE).getInt("manzoma_target_image_kb_v2", UNIFIED_TARGET_KB);
+        return val > 0 ? val : UNIFIED_TARGET_KB;
     }
 
     private int getTargetPdfKb() {
-        return getSharedPreferences("manzoma_prefs", MODE_PRIVATE).getInt("manzoma_target_pdf_kb", UNIFIED_TARGET_KB);
+        int val = getSharedPreferences("manzoma_prefs", MODE_PRIVATE).getInt("manzoma_target_pdf_kb", UNIFIED_TARGET_KB);
+        return val > 0 ? val : UNIFIED_TARGET_KB;
+    }
+
+    private void setTargetImageKb(int kb) {
+        getSharedPreferences("manzoma_prefs", MODE_PRIVATE)
+            .edit()
+            .putInt("manzoma_target_image_kb_v2", kb)
+            .apply();
+    }
+
+    private void setTargetPdfKb(int kb) {
+        getSharedPreferences("manzoma_prefs", MODE_PRIVATE)
+            .edit()
+            .putInt("manzoma_target_pdf_kb", kb)
+            .apply();
+    }
+
+    private void resetTargetKb(boolean isImage) {
+        getSharedPreferences("manzoma_prefs", MODE_PRIVATE)
+            .edit()
+            .remove(isImage ? "manzoma_target_image_kb_v2" : "manzoma_target_pdf_kb")
+            .apply();
+    }
+
+    private int computeTargetBytes(int targetKb) {
+        int safeKb = targetKb > 0 ? targetKb : UNIFIED_TARGET_KB;
+        // عند القيمة الافتراضية 500 KB يعطي 485 KB بالضبط (496,640 بايت) مطابقاً لـ UNIFIED_STRICT_BYTES
+        return Math.max(1024, Math.round(safeKb * 1024f * 0.97f));
+    }
+
+    private void updateTargetSizeBadges() {
+        String imgLabel = getTargetImageKb() + " KB";
+        String pdfLabel = getTargetPdfKb() + " KB";
+        if (tvTargetImageBadge != null) {
+            tvTargetImageBadge.setText(imgLabel);
+        }
+        if (tvTargetPdfBadge != null) {
+            tvTargetPdfBadge.setText(pdfLabel);
+        }
+        if (tvTargetMergeBadge != null) {
+            tvTargetMergeBadge.setText(pdfLabel);
+        }
+    }
+
+    private void showEditTargetSizeDialog(final boolean isImage) {
+        final Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        View root = LayoutInflater.from(this).inflate(R.layout.dialog_edit_target_kb, null);
+        dialog.setContentView(root);
+
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            int screenW = getResources().getDisplayMetrics().widthPixels;
+            int marginPx = Math.round(32 * getResources().getDisplayMetrics().density);
+            dialog.getWindow().setLayout(Math.max(280, screenW - marginPx), WindowManager.LayoutParams.WRAP_CONTENT);
+        }
+
+        TextView tvTitle = (TextView) root.findViewById(R.id.tv_target_dialog_title);
+        final EditText etInput = (EditText) root.findViewById(R.id.et_target_kb_input);
+        final TextView tvError = (TextView) root.findViewById(R.id.tv_target_kb_error);
+        TextView btnClose = (TextView) root.findViewById(R.id.btn_target_dialog_close);
+        Button btnPreset300 = (Button) root.findViewById(R.id.btn_target_preset_300);
+        Button btnPreset400 = (Button) root.findViewById(R.id.btn_target_preset_400);
+        Button btnPreset500 = (Button) root.findViewById(R.id.btn_target_preset_500);
+        Button btnSave = (Button) root.findViewById(R.id.btn_target_save);
+        Button btnReset = (Button) root.findViewById(R.id.btn_target_reset);
+        Button btnCancel = (Button) root.findViewById(R.id.btn_target_cancel);
+
+        tvTitle.setText(isImage ? "تعديل حجم الصور المستهدف" : "تعديل حجم PDF المستهدف");
+        String currentVal = String.valueOf(isImage ? getTargetImageKb() : getTargetPdfKb());
+        etInput.setText(currentVal);
+        etInput.setSelection(currentVal.length());
+
+        View.OnClickListener presetListener = new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                int val = UNIFIED_TARGET_KB;
+                if (v.getId() == R.id.btn_target_preset_300) val = 300;
+                else if (v.getId() == R.id.btn_target_preset_400) val = 400;
+                String s = String.valueOf(val);
+                etInput.setText(s);
+                etInput.setSelection(s.length());
+                tvError.setVisibility(View.GONE);
+            }
+        };
+        btnPreset300.setOnClickListener(presetListener);
+        btnPreset400.setOnClickListener(presetListener);
+        btnPreset500.setOnClickListener(presetListener);
+
+        final Runnable saveAction = new Runnable() {
+            @Override
+            public void run() {
+                String raw = etInput.getText() != null ? etInput.getText().toString().trim() : "";
+                int parsed = -1;
+                try {
+                    parsed = Integer.parseInt(raw);
+                } catch (Exception ignored) {}
+
+                if (parsed <= 0) {
+                    tvError.setText("يرجى إدخال رقم صحيح موجب أكبر من صفر (مثال: 350 أو 500)");
+                    tvError.setVisibility(View.VISIBLE);
+                    return;
+                }
+
+                if (isImage) {
+                    setTargetImageKb(parsed);
+                } else {
+                    setTargetPdfKb(parsed);
+                }
+                updateTargetSizeBadges();
+                Toast.makeText(
+                    MainActivity.this,
+                    isImage
+                        ? "تم تعديل الحجم المستهدف للصور إلى " + parsed + " KB"
+                        : "تم تعديل الحجم المستهدف لملفات PDF إلى " + parsed + " KB",
+                    Toast.LENGTH_SHORT
+                ).show();
+                dialog.dismiss();
+            }
+        };
+
+        btnSave.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                saveAction.run();
+            }
+        });
+
+        etInput.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            @Override
+            public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
+                if (actionId == EditorInfo.IME_ACTION_DONE) {
+                    saveAction.run();
+                    return true;
+                }
+                return false;
+            }
+        });
+
+        btnReset.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                resetTargetKb(isImage);
+                updateTargetSizeBadges();
+                Toast.makeText(
+                    MainActivity.this,
+                    isImage
+                        ? "تمت استعادة الحجم الافتراضي للصور (500 KB)"
+                        : "تمت استعادة الحجم الافتراضي لملفات PDF (500 KB)",
+                    Toast.LENGTH_SHORT
+                ).show();
+                dialog.dismiss();
+            }
+        });
+
+        View.OnClickListener closeListener = new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dialog.dismiss();
+            }
+        };
+        btnClose.setOnClickListener(closeListener);
+        btnCancel.setOnClickListener(closeListener);
+
+        dialog.show();
     }
 
     private void requestAppPermissions() {
@@ -486,7 +691,7 @@ public class MainActivity extends Activity {
             }
 
             if (!uris.isEmpty()) {
-                tvStatus.setText("⏳ جاري معالجة وحفظ " + uris.size() + " صورة بالألوان الكاملة (< 500 KB)...");
+                tvStatus.setText("⏳ جاري معالجة وحفظ " + uris.size() + " صورة بالألوان الكاملة (< " + getTargetImageKb() + " KB)...");
                 new Thread(new Runnable() {
                     @Override
                     public void run() {
@@ -507,7 +712,7 @@ public class MainActivity extends Activity {
         } else if (requestCode == REQ_PICK_PDF) {
             final Uri pdfUri = data.getData();
             if (pdfUri != null) {
-                tvStatus.setText("⏳ جاري فحص وضغط ملف الـ PDF بالألوان الكاملة (< 500 KB)...");
+                tvStatus.setText("⏳ جاري فحص وضغط ملف الـ PDF بالألوان الكاملة (< " + getTargetPdfKb() + " KB)...");
                 new Thread(new Runnable() {
                     @Override
                     public void run() {
@@ -537,7 +742,7 @@ public class MainActivity extends Activity {
             }
 
             if (!imageUris.isEmpty()) {
-                tvStatus.setText("⏳ جاري دمج " + imageUris.size() + " صور في ملف PDF بالألوان الكاملة (< 500 KB)...");
+                tvStatus.setText("⏳ جاري دمج " + imageUris.size() + " صور في ملف PDF بالألوان الكاملة (< " + getTargetPdfKb() + " KB)...");
                 new Thread(new Runnable() {
                     @Override
                     public void run() {
@@ -617,7 +822,7 @@ public class MainActivity extends Activity {
         SavedResult mostRecent = null;
         final ArrayList<SavedResult> savedBatch = new ArrayList<SavedResult>();
 
-        int targetLimit = Math.min(UNIFIED_STRICT_BYTES, Math.round(getTargetImageKb() * 1024 * 0.97f));
+        int targetLimit = computeTargetBytes(getTargetImageKb());
 
         for (int i = 0; i < total; i++) {
             Uri uri = uris.get(i);
@@ -847,8 +1052,8 @@ public class MainActivity extends Activity {
         byte[] inputBytes = readAllBytesFromUri(uri);
         byte[] finalPdfBytes;
 
-        // 1. إذا كان الملف بالفعل أقل من 485 KB نحتفظ به كاملاً بنصوصه الفيكتورية القابلة للبحث دون تشويه
-        int targetPdfLimit = Math.min(UNIFIED_STRICT_BYTES, Math.round(getTargetPdfKb() * 1024 * 0.97f));
+        // 1. إذا كان الملف بالفعل أقل من الحد المستهدف نحتفظ به كاملاً بنصوصه الفيكتورية القابلة للبحث دون تشويه
+        int targetPdfLimit = computeTargetBytes(getTargetPdfKb());
         if (inputBytes.length <= targetPdfLimit) {
             finalPdfBytes = inputBytes;
         } else {
@@ -1296,7 +1501,7 @@ public class MainActivity extends Activity {
 
         // حلقة موازنة تدريجية هادئة مع احترام الحد الأدنى لسلامة المستند (Quality Floor >= 64%)
         int attempts = 0;
-        int targetPdfLimit = Math.min(UNIFIED_STRICT_BYTES, Math.round(getTargetPdfKb() * 1024 * 0.97f));
+        int targetPdfLimit = computeTargetBytes(getTargetPdfKb());
         while (pdfBytes.length > targetPdfLimit && attempts < 5) {
             attempts++;
             if (quality > 68) {

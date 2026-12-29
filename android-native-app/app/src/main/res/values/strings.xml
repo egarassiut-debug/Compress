@@ -6,11 +6,11 @@
     <string name="welcome_subtitle">اضغط مستنداتك وصورك بضغطة واحدة، بدون إنترنت، وبجودة عالية واجعلها جاهزة لتقديم الطلبات على منظومه النيابة والمحاكم.</string>
     <string name="section_tools">اضغط على الخدمة التي تريدها</string>
     <string name="service_1_title">تصغير حجم الصور</string>
-    <string name="service_1_desc">ضغط صورة أو أكثر بألوان كاملة (&lt; 500 KB)</string>
+    <string name="service_1_desc">ضغط صورة أو أكثر بألوان كاملة وحفظها بالمعرض</string>
     <string name="service_2_title">تصغير حجم ملفات PDF</string>
-    <string name="service_2_desc">تقليص العرائض والمذكرات مع الحفاظ على الأختام (&lt; 500 KB)</string>
+    <string name="service_2_desc">تقليص العرائض والمذكرات مع الحفاظ على الأختام</string>
     <string name="service_3_title">دمج الصور في ملف PDF واحد</string>
-    <string name="service_3_desc">دمج أوراق المحاضر والحوافظ بدقة A4 حادة (&lt; 500 KB)</string>
+    <string name="service_3_desc">دمج أوراق المحاضر والحوافظ بدقة A4 حادة</string>
     <string name="service_qr_title">قراءة الباركود وQR Code</string>
     <string name="service_qr_desc">مسح رموز QR والباركود الخطي بالكاميرا مع النسخ وفتح الروابط</string>
     <string name="service_5_title">منظومة النيابة ومحكمة الأسرة</string>
