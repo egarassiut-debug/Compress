@@ -57,6 +57,7 @@ import {
   CompressionResult,
   CompressionProgress,
 } from '../utils/compression';
+import { PDFDocument } from 'pdf-lib';
 import confetti from 'canvas-confetti';
 
 type ScreenType =
@@ -352,6 +353,9 @@ export const PhoneSimulator: React.FC = () => {
   const multiImagesInputRef = useRef<HTMLInputElement>(null);
   const docCameraInputRef = useRef<HTMLInputElement>(null);
   const [homeStatusText, setHomeStatusText] = useState<string>('جاهز لاختيار وضغط الملفات تلقائياً...');
+  const [capturedDocItems, setCapturedDocItems] = useState<Array<{ id: string; file: File; previewUrl: string }>>([]);
+  const [isDocReviewOpen, setIsDocReviewOpen] = useState(false);
+  const [isProcessingDocSession, setIsProcessingDocSession] = useState(false);
 
   // ==================== حالة قارئ الباركود وQR Code (يدعم QR والباركود الخطي أوفلاين) ====================
   const qrVideoRef = useRef<HTMLVideoElement>(null);
@@ -858,82 +862,257 @@ export const PhoneSimulator: React.FC = () => {
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   };
 
-  // ضغط مستند مصوّر (#5) بحد أقصى صارم أقل من 500 KB دون تعديل آلية الخدمة 1
-  const handleCaptureDocFile = async (file: File | null) => {
-    if (!file) return;
+  // إضافة صور ملتقطة (#5) إلى جلسة المراجعة بنفس الترتيب مع إمكانية الإضافة والحذف
+  const handleAddCapturedDocFiles = (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList);
+    const additions = files.map((file, idx) => ({
+      id: `${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 7)}`,
+      file,
+      previewUrl: URL.createObjectURL(file),
+    }));
+    setCapturedDocItems((prev) => {
+      const next = [...prev, ...additions];
+      setHomeStatusText(`تم التقاط ${next.length} صورة — راجع الصور أو اختر طريقة الحفظ.`);
+      return next;
+    });
+    setIsDocReviewOpen(true);
+  };
+
+  const clearCapturedDocSession = () => {
+    setCapturedDocItems((prev) => {
+      prev.forEach((item) => URL.revokeObjectURL(item.previewUrl));
+      return [];
+    });
+    setIsDocReviewOpen(false);
+  };
+
+  const removeCapturedDocItem = (id: string) => {
+    setCapturedDocItems((prev) => {
+      const target = prev.find((item) => item.id === id);
+      if (target) URL.revokeObjectURL(target.previewUrl);
+      const next = prev.filter((item) => item.id !== id);
+      return next;
+    });
+  };
+
+  // ضغط صورة مستند واحدة (#5) بحد أقصى صارم أقل من 500 KB دون تعديل آلية الخدمة 1
+  const compressSingleDocBlobUnder500Kb = async (file: File): Promise<Blob> => {
     const STRICT_DOC_MAX_BYTES = 495 * 1024;
-    setHomeStatusText('⏳ جاري معالجة المستند المصوّر وضغطه إلى أقل من 500 KB...');
-    try {
-      let result: CompressionResult = await compressImageClient(file, STRICT_DOC_MAX_BYTES);
-      let finalBlob: Blob = result.blob;
+    const result: CompressionResult = await compressImageClient(file, STRICT_DOC_MAX_BYTES);
+    let finalBlob: Blob = result.blob;
 
-      if (finalBlob.size > STRICT_DOC_MAX_BYTES) {
-        const dataUrl = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result));
-          reader.onerror = () => reject(new Error('تعذر قراءة الصورة المصوّرة'));
-          reader.readAsDataURL(file);
-        });
-        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-          const el = new Image();
-          el.onload = () => resolve(el);
-          el.onerror = () => reject(new Error('تعذر فك تشفير الصورة المصوّرة'));
-          el.src = dataUrl;
-        });
+    if (finalBlob.size > STRICT_DOC_MAX_BYTES) {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error('تعذر قراءة الصورة المصوّرة'));
+        reader.readAsDataURL(file);
+      });
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('تعذر فك تشفير الصورة المصوّرة'));
+        el.src = dataUrl;
+      });
 
-        let maxDim = Math.min(Math.max(img.width, img.height), 1800);
-        let bestBlob: Blob | null = null;
-        const dims = [maxDim, 1440, 1200, 960, 840, 720];
-        const quals = [0.72, 0.65, 0.58, 0.50, 0.42, 0.34];
+      const maxDim = Math.min(Math.max(img.width, img.height), 1800);
+      let bestBlob: Blob | null = null;
+      const dims = [maxDim, 1440, 1200, 960, 840, 720];
+      const quals = [0.72, 0.65, 0.58, 0.50, 0.42, 0.34];
 
-        outer: for (const d of dims) {
-          const scale = Math.min(1, d / Math.max(img.width, img.height));
-          const w = Math.max(1, Math.round(img.width * scale));
-          const h = Math.max(1, Math.round(img.height * scale));
-          const canvas = document.createElement('canvas');
-          canvas.width = w;
-          canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          if (!ctx) continue;
-          ctx.fillStyle = '#FFFFFF';
-          ctx.fillRect(0, 0, w, h);
-          ctx.imageSmoothingEnabled = true;
-          ctx.imageSmoothingQuality = 'high';
-          ctx.drawImage(img, 0, 0, w, h);
-          for (const q of quals) {
-            const b = await new Promise<Blob | null>((res) =>
-              canvas.toBlob((blob) => res(blob), 'image/jpeg', q)
-            );
-            if (b) {
-              bestBlob = b;
-              if (b.size <= STRICT_DOC_MAX_BYTES) break outer;
-            }
+      outer: for (const d of dims) {
+        const scale = Math.min(1, d / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) continue;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, w, h);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, w, h);
+        for (const q of quals) {
+          const b = await new Promise<Blob | null>((res) =>
+            canvas.toBlob((blob) => res(blob), 'image/jpeg', q)
+          );
+          if (b) {
+            bestBlob = b;
+            if (b.size <= STRICT_DOC_MAX_BYTES) break outer;
           }
         }
-        if (bestBlob) {
-          finalBlob = bestBlob;
+      }
+      if (bestBlob) {
+        finalBlob = bestBlob;
+      }
+    }
+    return finalBlob;
+  };
+
+  // حفظ صور جلسة الخدمة #5 منفصلة (< 500 KB) داخل Daghta/Images
+  const handleSaveDocSessionAsImages = async () => {
+    if (capturedDocItems.length === 0 || isProcessingDocSession) return;
+    const items = [...capturedDocItems];
+    setIsProcessingDocSession(true);
+    setIsDocReviewOpen(false);
+    setHomeStatusText(
+      items.length === 1
+        ? '⏳ جاري ضغط المستند المصوّر إلى أقل من 500 KB...'
+        : `⏳ جاري ضغط وحفظ ${items.length} صور داخل Daghta/Images (< 500 KB)...`
+    );
+
+    try {
+      const results: CompressionResult[] = [];
+      let totalBytes = 0;
+
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        const finalBlob = await compressSingleDocBlobUnder500Kb(item.file);
+        const finalName = `Daghta_doc_${Date.now()}_${i + 1}.jpg`;
+        const finalUrl = URL.createObjectURL(finalBlob);
+        totalBytes += finalBlob.size;
+        results.push({
+          blob: finalBlob,
+          url: finalUrl,
+          originalSize: item.file.size,
+          compressedSize: finalBlob.size,
+          reductionPercentage:
+            item.file.size > 0 ? Math.max(0, Math.round((1 - finalBlob.size / item.file.size) * 100)) : 0,
+          name: finalName,
+        });
+        triggerDownload(finalBlob, finalName);
+      }
+
+      clearCapturedDocSession();
+      const totalKb = Math.max(1, Math.round(totalBytes / 1024));
+      const singleKb = Math.max(1, Math.round(results[results.length - 1].compressedSize / 1024));
+      setHomeStatusText(
+        results.length === 1
+          ? `✅ تم تصوير المستند وضغطه وحفظه في Daghta/Images (${singleKb} KB)`
+          : `✅ تم حفظ ${results.length} صور مضغوطة في Daghta/Images (إجمالي: ${totalKb} KB)`
+      );
+      showSmartToast(
+        results.length === 1
+          ? `(الحجم النهائي: ${singleKb} KB)`
+          : `(عدد الصور: ${results.length} • إجمالي: ${totalKb} KB)`,
+        results[0].url,
+        results[0].name,
+        'image',
+        results
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'خطأ غير معروف';
+      setHomeStatusText(`❌ تعذر حفظ الصور: ${msg}`);
+      showFlutterToast(`تعذر حفظ الصور: ${msg}`);
+    } finally {
+      setIsProcessingDocSession(false);
+    }
+  };
+
+  // دمج صور جلسة الخدمة #5 بنفس ترتيب التقاطها في ملف PDF واحد (< 500 KB) وحفظه في Daghta/PDF
+  const handleSaveDocSessionAsPdf = async () => {
+    if (capturedDocItems.length < 2 || isProcessingDocSession) return;
+    const STRICT_DOC_MAX_BYTES = 495 * 1024;
+    const files = capturedDocItems.map((it) => it.file);
+    setIsProcessingDocSession(true);
+    setIsDocReviewOpen(false);
+    setHomeStatusText(`⏳ جاري دمج ${files.length} صور في ملف PDF مضغوط (< 500 KB)...`);
+
+    try {
+      let pdfRes: CompressionResult = await mergeImagesToPdfClient(files, STRICT_DOC_MAX_BYTES);
+      let finalBlob: Blob = pdfRes.blob;
+
+      // خط أمان إضافي لضمان خروج ملف PDF أقل من 500 KB حتى للصور المزدحمة أو الكثيرة
+      if (finalBlob.size > STRICT_DOC_MAX_BYTES) {
+        const loadedImgs: HTMLImageElement[] = [];
+        for (const f of files) {
+          const dataUrl = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result));
+            reader.onerror = () => reject(new Error('تعذر قراءة إحدى الصور'));
+            reader.readAsDataURL(f);
+          });
+          const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+            const el = new Image();
+            el.onload = () => resolve(el);
+            el.onerror = () => reject(new Error('تعذر فك تشفير إحدى الصور'));
+            el.src = dataUrl;
+          });
+          loadedImgs.push(img);
+        }
+
+        const dims = [1200, 1000, 840, 700, 560, 480];
+        const quals = [0.60, 0.50, 0.42, 0.34, 0.26];
+        outerPdf: for (const d of dims) {
+          for (const q of quals) {
+            const pdfDoc = await PDFDocument.create();
+            for (const img of loadedImgs) {
+              const scale = Math.min(1, d / Math.max(img.width, img.height));
+              const w = Math.max(1, Math.round(img.width * scale));
+              const h = Math.max(1, Math.round(img.height * scale));
+              const canvas = document.createElement('canvas');
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext('2d');
+              if (!ctx) continue;
+              ctx.fillStyle = '#FFFFFF';
+              ctx.fillRect(0, 0, w, h);
+              ctx.imageSmoothingEnabled = true;
+              ctx.imageSmoothingQuality = 'high';
+              ctx.drawImage(img, 0, 0, w, h);
+              const jpgBlob = await new Promise<Blob>((res) =>
+                canvas.toBlob((b) => res(b!), 'image/jpeg', q)
+              );
+              const embedded = await pdfDoc.embedJpg(await jpgBlob.arrayBuffer());
+              const isLandscape = img.width > img.height;
+              const pageW = isLandscape ? 841.89 : 595.28;
+              const pageH = isLandscape ? 595.28 : 841.89;
+              const page = pdfDoc.addPage([pageW, pageH]);
+              const margin = 8;
+              const fit = Math.min((pageW - margin * 2) / embedded.width, (pageH - margin * 2) / embedded.height);
+              const drawW = embedded.width * fit;
+              const drawH = embedded.height * fit;
+              page.drawImage(embedded, {
+                x: margin + (pageW - margin * 2 - drawW) / 2,
+                y: margin + (pageH - margin * 2 - drawH) / 2,
+                width: drawW,
+                height: drawH,
+              });
+            }
+            const bytes = await pdfDoc.save();
+            const candidate = new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], { type: 'application/pdf' });
+            finalBlob = candidate;
+            if (candidate.size <= STRICT_DOC_MAX_BYTES) break outerPdf;
+          }
         }
       }
 
-      const finalName = `Daghta_doc_${Date.now()}.jpg`;
+      const finalName = `Daghta_doc_merged_${Date.now()}.pdf`;
       const finalUrl = URL.createObjectURL(finalBlob);
-      const docResult: CompressionResult = {
+      const originalTotal = files.reduce((acc, f) => acc + f.size, 0);
+      const mergedResult: CompressionResult = {
         blob: finalBlob,
         url: finalUrl,
-        originalSize: file.size,
+        originalSize: originalTotal,
         compressedSize: finalBlob.size,
         reductionPercentage:
-          file.size > 0 ? Math.max(0, Math.round((1 - finalBlob.size / file.size) * 100)) : 0,
+          originalTotal > 0 ? Math.max(0, Math.round((1 - finalBlob.size / originalTotal) * 100)) : 0,
         name: finalName,
       };
       triggerDownload(finalBlob, finalName);
+      clearCapturedDocSession();
       const finalKb = Math.max(1, Math.round(finalBlob.size / 1024));
-      setHomeStatusText(`✅ تم تصوير المستند وضغطه وحفظه في Daghta/Images (${finalKb} KB)`);
-      showSmartToast(`(الحجم النهائي: ${finalKb} KB)`, finalUrl, finalName, 'image', [docResult]);
+      setHomeStatusText(`✅ تم دمج ${files.length} صفحات في PDF وحفظه في Daghta/PDF (${finalKb} KB)`);
+      showSmartToast(`(تم حفظ PDF • الحجم النهائي: ${finalKb} KB)`, finalUrl, finalName, 'document', [mergedResult]);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'خطأ غير معروف';
-      setHomeStatusText(`❌ تعذر معالجة الصورة المصوّرة: ${msg}`);
-      showFlutterToast(`تعذر معالجة الصورة المصوّرة: ${msg}`);
+      setHomeStatusText(`❌ تعذر دمج الصور في PDF: ${msg}`);
+      showFlutterToast(`تعذر دمج الصور في PDF: ${msg}`);
+    } finally {
+      setIsProcessingDocSession(false);
     }
   };
 
@@ -1397,48 +1576,54 @@ export const PhoneSimulator: React.FC = () => {
             {/* الشاشة الرئيسية المباشرة فور فتح التطبيق — بالكامل دون تمرير رأسي */}
             {currentScreen === 'home' && (
               <div className="flex-1 flex flex-col animate-fade-in">
-                {/* سطر المميزات الأربع بألوان هادئة متناسقة مع هوية بطاقات الخدمات */}
+                {/* سطر المميزات الأربع بألوان واضحة ومختلفة متناسقة مع هوية التطبيق */}
                 <div className="bg-white border border-slate-200 rounded-xl px-1.5 py-1.5 flex items-center justify-between text-[9px] font-bold shadow-2xs mb-1.5">
-                  <span className="flex items-center gap-0.5 text-[#2B5B84] whitespace-nowrap">
-                    <WifiOff size={10} className="shrink-0" />
+                  <span className="flex items-center gap-0.5 text-[#1D4ED8] whitespace-nowrap">
+                    <WifiOff size={10} className="shrink-0 text-[#1D4ED8]" />
                     <span>بدون إنترنت</span>
                   </span>
                   <span className="w-px h-3 bg-slate-300 shrink-0" />
-                  <span className="flex items-center gap-0.5 text-[#A84F22] whitespace-nowrap">
-                    <Zap size={10} className="shrink-0" />
+                  <span className="flex items-center gap-0.5 text-[#C2410C] whitespace-nowrap">
+                    <Zap size={10} className="shrink-0 text-[#C2410C]" />
                     <span>بضغطة واحدة</span>
                   </span>
                   <span className="w-px h-3 bg-slate-300 shrink-0" />
-                  <span className="flex items-center gap-0.5 text-[#8C2D41] whitespace-nowrap">
-                    <Download size={10} className="shrink-0" />
+                  <span className="flex items-center gap-0.5 text-[#BE123C] whitespace-nowrap">
+                    <Download size={10} className="shrink-0 text-[#BE123C]" />
                     <span>خفيف الحجم</span>
                   </span>
                   <span className="w-px h-3 bg-slate-300 shrink-0" />
-                  <span className="flex items-center gap-0.5 text-[#1D5F75] whitespace-nowrap">
-                    <ShieldCheck size={10} className="shrink-0" />
+                  <span className="flex items-center gap-0.5 text-[#0F766E] whitespace-nowrap">
+                    <ShieldCheck size={10} className="shrink-0 text-[#0F766E]" />
                     <span>الحفاظ على الجودة</span>
                   </span>
                 </div>
 
-                {/* تنبيه مكان حفظ الملفات الموحد (منقول لأعلى الخدمات مباشرة) */}
-                <div className="bg-white border border-slate-200 rounded-xl px-2 py-1.5 flex items-center gap-1.5 text-[8.6px] leading-[1.35] text-slate-600 shadow-2xs mb-1.5">
-                  <FolderDown size={13} className="text-[#0F2557] shrink-0" />
-                  <span>
+                {/* تنبيه مكان حفظ الملفات الموحد (بطاقة مستقلة بخلفية زرقاء فاتحة واضحة) */}
+                <div
+                  dir="rtl"
+                  className="bg-[#EBF3FD] border border-[#BFDBFE] rounded-xl px-2.5 py-2 flex items-start gap-2 text-[8.8px] leading-[1.45] text-[#1E3A5F] mb-1.5"
+                >
+                  <span className="w-[26px] h-[26px] rounded-lg bg-[#DBEAFE] flex items-center justify-center shrink-0 mt-0.5">
+                    <FolderDown size={14} className="text-[#1E40AF]" />
+                  </span>
+                  <span className="text-right">
                     تُحفظ الصور في Daghta/Images وملفات PDF في Daghta/PDF خارج مساحة التطبيق (داخل مجلد التنزيلات في أندرويد 10+) ولا تُحذف تلقائياً عند إزالة التطبيق؛ يُنصح بالاحتفاظ بمجلد Daghta وملفاته قبل إلغاء التثبيت.
                   </span>
                 </div>
 
-                {/* مدخل مخفي لتصوير المستندات مباشرة من الكاميرا (الخدمة 5) */}
+                {/* مدخل مخفي لتصوير المستندات مباشرة من الكاميرا (الخدمة 5 — يدعم إضافة عدة صور) */}
                 <input
                   type="file"
                   ref={docCameraInputRef}
                   accept="image/*"
                   capture="environment"
+                  multiple
                   className="hidden"
                   onChange={(e) => {
-                    const file = e.target.files?.[0] || null;
+                    const files = e.target.files;
+                    handleAddCapturedDocFiles(files);
                     e.currentTarget.value = '';
-                    void handleCaptureDocFile(file);
                   }}
                 />
 
@@ -1603,8 +1788,16 @@ export const PhoneSimulator: React.FC = () => {
                   <div
                     role="button"
                     tabIndex={0}
-                    onClick={() => docCameraInputRef.current?.click()}
-                    onKeyDown={(e) => e.key === 'Enter' && docCameraInputRef.current?.click()}
+                    onClick={() => {
+                      clearCapturedDocSession();
+                      docCameraInputRef.current?.click();
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        clearCapturedDocSession();
+                        docCameraInputRef.current?.click();
+                      }
+                    }}
                     className="w-full min-h-[54px] bg-[#8A6512] hover:bg-[#75550E] border border-[#B08728] text-white rounded-2xl px-2.5 py-1.5 flex items-center gap-2 transition-all text-right shadow-xs active:scale-[0.985] cursor-pointer"
                   >
                     <div className="w-[26px] h-[26px] rounded-full bg-white text-[#70520C] font-black text-[11.5px] tabular-nums flex items-center justify-center shrink-0 shadow-2xs">
@@ -1642,7 +1835,7 @@ export const PhoneSimulator: React.FC = () => {
                       <span className="font-bold text-[11.2px] text-white block leading-[1.28]">
                         منظومة النيابة ومحكمة الأسرة
                         <br />
-                        ورفع القضايا عن بعد ومصر الرقمية
+                        وإيداع القضايا عن بعد ومصر الرقمية
                       </span>
                       <p className="text-[9.1px] text-[#EAE3F5] leading-tight mt-0.5 truncate">
                         النيابة العامة ومحكمة الأسرة ومصر الرقمية (10 مواقع)
@@ -2529,6 +2722,131 @@ export const PhoneSimulator: React.FC = () => {
                 >
                   إغلاق
                 </button>
+              </div>
+            </div>
+          )}
+
+          {/* ==================== نافذة مراجعة صور خدمة #5 (تصوير متعدد + حذف + دمج PDF اختياري عند > 1 صورة) ==================== */}
+          {isDocReviewOpen && (
+            <div
+              className="absolute inset-0 bg-[#09183B]/70 backdrop-blur-[2px] flex items-center justify-center p-2.5 z-50 animate-fade-in"
+              dir="rtl"
+            >
+              <div className="w-full max-w-[338px] max-h-[92%] bg-white rounded-2xl p-3 text-slate-900 shadow-2xl border border-slate-200 flex flex-col animate-scale-in">
+                <div className="flex items-center gap-2 pb-2 border-b border-slate-200 shrink-0">
+                  <h4 className="flex-1 font-bold text-[13px] text-[#0F2557]">
+                    مراجعة المستندات الملتقطة
+                  </h4>
+                  <span className="px-2 py-0.5 rounded-lg bg-[#DBEAFE] text-[#70520C] text-[10px] font-bold">
+                    {capturedDocItems.length === 0
+                      ? '0 صورة'
+                      : capturedDocItems.length === 1
+                      ? '1 صورة'
+                      : capturedDocItems.length === 2
+                      ? 'صورتان'
+                      : `${capturedDocItems.length} صور`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearCapturedDocSession();
+                      setHomeStatusText('جاهز لاختيار وضغط الملفات تلقائياً...');
+                    }}
+                    className="w-6 h-6 rounded-full hover:bg-slate-100 text-slate-500 flex items-center justify-center"
+                    title="إغلاق"
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+
+                <p className="text-[10px] text-slate-600 leading-[1.4] mt-1.5 mb-2 shrink-0">
+                  يمكنك حذف أي صورة غير مرغوبة أو إضافة صور أخرى قبل الحفظ بنفس الترتيب.
+                </p>
+
+                <div className="flex-1 min-h-[120px] max-h-[240px] overflow-y-auto space-y-1.5 mb-2.5">
+                  {capturedDocItems.length === 0 ? (
+                    <div className="text-center text-[10.5px] text-slate-500 py-8 px-3 bg-slate-50 rounded-xl border border-dashed border-slate-300">
+                      لا توجد صور ملتقطة حالياً. اضغط «+ تصوير صورة أخرى» لالتقاط مستند.
+                    </div>
+                  ) : (
+                    capturedDocItems.map((item, idx) => (
+                      <div
+                        key={item.id}
+                        className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5"
+                      >
+                        <span className="w-5 h-5 rounded-full bg-[#8A6512] text-white text-[10px] font-bold flex items-center justify-center shrink-0 tabular-nums">
+                          {idx + 1}
+                        </span>
+                        <img
+                          src={item.previewUrl}
+                          alt={`صفحة ${idx + 1}`}
+                          className="w-9 h-12 rounded-md object-cover border border-slate-200 bg-slate-200 shrink-0"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <div className="text-[11px] font-bold text-[#0F2557] truncate">
+                            صفحة {idx + 1}
+                          </div>
+                          <div className="text-[9.3px] text-slate-500">
+                            الحجم قبل الضغط: {Math.max(1, Math.round(item.file.size / 1024))} KB
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => removeCapturedDocItem(item.id)}
+                          className="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-[10px] font-bold flex items-center gap-1 shrink-0 transition-colors"
+                          title="حذف الصورة"
+                        >
+                          <Trash2 size={11} />
+                          <span>حذف</span>
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                <div className="flex flex-col gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => docCameraInputRef.current?.click()}
+                    className="w-full py-2 rounded-xl bg-[#8A6512] hover:bg-[#75550E] text-white text-[11px] font-bold transition-colors"
+                  >
+                    + تصوير صورة أخرى
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={capturedDocItems.length === 0 || isProcessingDocSession}
+                    onClick={() => void handleSaveDocSessionAsImages()}
+                    className="w-full py-2 rounded-xl bg-[#2B5B84] hover:bg-[#234B6E] disabled:opacity-45 text-white text-[11px] font-bold transition-colors"
+                  >
+                    {capturedDocItems.length <= 1
+                      ? 'حفظ الصورة (< 500 KB)'
+                      : 'حفظ الصور منفصلة (< 500 KB)'}
+                  </button>
+
+                  {/* لا يظهر خيار الدمج إلا عند التقاط أكثر من صورة */}
+                  {capturedDocItems.length > 1 && (
+                    <button
+                      type="button"
+                      disabled={isProcessingDocSession}
+                      onClick={() => void handleSaveDocSessionAsPdf()}
+                      className="w-full py-2 rounded-xl bg-[#8C2D41] hover:bg-[#752536] disabled:opacity-45 text-white text-[11px] font-bold transition-colors"
+                    >
+                      دمج الصور في ملف PDF ({capturedDocItems.length} صفحات)
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearCapturedDocSession();
+                      setHomeStatusText('جاهز لاختيار وضغط الملفات تلقائياً...');
+                    }}
+                    className="w-full py-1 text-slate-500 hover:text-slate-700 text-[10.5px] font-bold transition-colors"
+                  >
+                    إلغاء وحذف الصور المؤقتة
+                  </button>
+                </div>
               </div>
             </div>
           )}

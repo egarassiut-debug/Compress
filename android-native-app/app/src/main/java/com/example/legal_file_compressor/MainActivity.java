@@ -70,6 +70,7 @@ public class MainActivity extends Activity {
     private static final int STRICT_DOC_MAX_BYTES = 495 * 1024;
     private static final String KEY_PENDING_CAMERA_URI = "pending_camera_uri";
     private static final String KEY_PENDING_CAMERA_PATH = "pending_camera_path";
+    private static final String KEY_CAPTURED_DOC_PATHS = "captured_doc_paths";
 
     private TextView tvStatus;
     private View btnCompressImage;
@@ -81,6 +82,8 @@ public class MainActivity extends Activity {
     private View cardPortals;
     private Uri pendingCameraUri;
     private String pendingCameraTempPath;
+    private final ArrayList<String> capturedDocPaths = new ArrayList<String>();
+    private Dialog activeDocReviewDialog;
     private View btnEditTargetImage;
     private View btnEditTargetPdf;
     private View btnEditTargetMerge;
@@ -213,6 +216,15 @@ public class MainActivity extends Activity {
                 pendingCameraUri = Uri.parse(savedUriStr);
             }
             pendingCameraTempPath = savedInstanceState.getString(KEY_PENDING_CAMERA_PATH);
+            ArrayList<String> savedDocs = savedInstanceState.getStringArrayList(KEY_CAPTURED_DOC_PATHS);
+            if (savedDocs != null) {
+                capturedDocPaths.clear();
+                for (String p : savedDocs) {
+                    if (p != null && new File(p).exists()) {
+                        capturedDocPaths.add(p);
+                    }
+                }
+            }
         }
         btnEditTargetImage = findViewById(R.id.btn_edit_target_image);
         btnEditTargetPdf = findViewById(R.id.btn_edit_target_pdf);
@@ -344,11 +356,12 @@ public class MainActivity extends Activity {
             });
         }
 
-        // 5. تصوير المستندات وضغطها تلقائياً إلى أقل من 500 KB بضغطة واحدة
+        // 5. تصوير المستندات (صورة أو عدة صور متتالية) وضغطها تلقائياً إلى أقل من 500 KB أو دمجها في PDF
         if (btnCaptureDocument != null) {
             btnCaptureDocument.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
+                    clearDocCaptureSession();
                     startDocumentCameraFlow();
                 }
             });
@@ -582,6 +595,9 @@ public class MainActivity extends Activity {
         if (pendingCameraTempPath != null) {
             outState.putString(KEY_PENDING_CAMERA_PATH, pendingCameraTempPath);
         }
+        if (!capturedDocPaths.isEmpty()) {
+            outState.putStringArrayList(KEY_CAPTURED_DOC_PATHS, new ArrayList<String>(capturedDocPaths));
+        }
     }
 
     @Override
@@ -593,6 +609,15 @@ public class MainActivity extends Activity {
                 pendingCameraUri = Uri.parse(savedUriStr);
             }
             pendingCameraTempPath = savedInstanceState.getString(KEY_PENDING_CAMERA_PATH);
+            ArrayList<String> savedDocs = savedInstanceState.getStringArrayList(KEY_CAPTURED_DOC_PATHS);
+            if (savedDocs != null) {
+                capturedDocPaths.clear();
+                for (String p : savedDocs) {
+                    if (p != null && new File(p).exists()) {
+                        capturedDocPaths.add(p);
+                    }
+                }
+            }
         }
     }
 
@@ -853,6 +878,10 @@ public class MainActivity extends Activity {
 
             if (resultCode != RESULT_OK) {
                 cleanupCameraOutput(capturedUri, capturedPath);
+                // إذا كان المستخدم قد التقط صوراً قبل ذلك نعيد فتح شاشة المراجعة حتى لا تضيع صوره
+                if (!capturedDocPaths.isEmpty()) {
+                    showDocSessionReviewDialog();
+                }
                 return;
             }
 
@@ -865,7 +894,7 @@ public class MainActivity extends Activity {
             }
             final Bitmap finalFallbackThumb = fallbackThumb;
 
-            tvStatus.setText("⏳ جاري معالجة المستند المصوّر وضغطه إلى أقل من 500 KB...");
+            tvStatus.setText("⏳ جاري إضافة الصورة إلى جلسة التصوير...");
             new Thread(new Runnable() {
                 @Override
                 public void run() {
@@ -884,13 +913,40 @@ public class MainActivity extends Activity {
                                 }
                             } catch (Exception ignored) {}
                         }
-                        processCapturedDocumentToUnder500Kb(rawBytes, finalFallbackThumb);
+
+                        if ((rawBytes == null || rawBytes.length == 0) && finalFallbackThumb != null) {
+                            ByteArrayOutputStream thumbOut = new ByteArrayOutputStream();
+                            finalFallbackThumb.compress(Bitmap.CompressFormat.JPEG, 92, thumbOut);
+                            rawBytes = thumbOut.toByteArray();
+                        }
+
+                        if (rawBytes == null || rawBytes.length == 0) {
+                            throw new Exception("لم يتم استلام صورة صالحة من الكاميرا.");
+                        }
+
+                        File sessionFile = new File(getCacheDir(), "doc_session_" + System.currentTimeMillis() + "_" + capturedDocPaths.size() + ".jpg");
+                        FileOutputStream fos = new FileOutputStream(sessionFile);
+                        fos.write(rawBytes);
+                        fos.close();
+
+                        final String savedSessionPath = sessionFile.getAbsolutePath();
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                capturedDocPaths.add(savedSessionPath);
+                                tvStatus.setText("تم التقاط " + capturedDocPaths.size() + " صورة — راجع الصور أو اختر طريقة الحفظ.");
+                                showDocSessionReviewDialog();
+                            }
+                        });
                     } catch (final Exception e) {
                         runOnUiThread(new Runnable() {
                             @Override
                             public void run() {
-                                tvStatus.setText("❌ تعذر معالجة الصورة المصوّرة: " + e.getMessage());
-                                Toast.makeText(MainActivity.this, "تعذر معالجة الصورة المصوّرة: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                                tvStatus.setText("❌ تعذر استلام الصورة المصوّرة: " + e.getMessage());
+                                Toast.makeText(MainActivity.this, "تعذر استلام الصورة المصوّرة: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                                if (!capturedDocPaths.isEmpty()) {
+                                    showDocSessionReviewDialog();
+                                }
                             }
                         });
                     } finally {
@@ -1177,95 +1233,553 @@ public class MainActivity extends Activity {
         return saveToDaghtaFolder(bytes, fileName, "Images", "image/jpeg", true);
     }
 
-    // معالجة وضغط المستند المصوّر (#5) بحد أقصى صارم أقل من 500 KB مع الحفاظ على وضوح النصوص
-    private void processCapturedDocumentToUnder500Kb(byte[] rawBytes, Bitmap fallbackBitmap) throws Exception {
-        String outName = "Daghta_doc_" + System.currentTimeMillis() + ".jpg";
-        byte[] finalBytes;
+    // حذف ملفات جلسة التصوير المؤقتة بأمان
+    private void clearDocCaptureSession() {
+        for (String path : capturedDocPaths) {
+            if (path != null && !path.isEmpty()) {
+                try {
+                    File f = new File(path);
+                    if (f.exists()) f.delete();
+                } catch (Exception ignored) {}
+            }
+        }
+        capturedDocPaths.clear();
+    }
 
+    private int dpToPx(int dp) {
+        return Math.round(dp * getResources().getDisplayMetrics().density);
+    }
+
+    // فك تشفير مصغّرة آمنة للذاكرة مع احترام اتجاه EXIF لقائمة معاينة الصور الملتقطة
+    private Bitmap decodeDocPreviewThumbnail(String path) {
+        try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(path, bounds);
+
+            int sample = 1;
+            int maxSrc = Math.max(bounds.outWidth, bounds.outHeight);
+            while (maxSrc / sample > 260) {
+                sample *= 2;
+            }
+
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inSampleSize = sample;
+            Bitmap bmp = BitmapFactory.decodeFile(path, opts);
+            if (bmp == null) return null;
+
+            int rotationDegrees = 0;
+            try {
+                ExifInterface exif = new ExifInterface(path);
+                int orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+                if (orientation == ExifInterface.ORIENTATION_ROTATE_90) rotationDegrees = 90;
+                else if (orientation == ExifInterface.ORIENTATION_ROTATE_180) rotationDegrees = 180;
+                else if (orientation == ExifInterface.ORIENTATION_ROTATE_270) rotationDegrees = 270;
+            } catch (Exception ignored) {}
+
+            if (rotationDegrees != 0) {
+                Matrix m = new Matrix();
+                m.postRotate(rotationDegrees);
+                Bitmap rotated = Bitmap.createBitmap(bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), m, true);
+                if (rotated != bmp) bmp.recycle();
+                return rotated;
+            }
+            return bmp;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    // شاشة مراجعة الصور الملتقطة في جلسة الخدمة #5 (مع الحذف والإضافة وخيار دمج PDF عند > 1 صورة)
+    private void showDocSessionReviewDialog() {
+        if (isFinishing()) return;
+        if (activeDocReviewDialog != null && activeDocReviewDialog.isShowing()) {
+            try {
+                activeDocReviewDialog.dismiss();
+            } catch (Exception ignored) {}
+        }
+
+        final Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setContentView(R.layout.dialog_doc_capture_review);
+        dialog.setCancelable(false);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            dialog.getWindow().setLayout(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.WRAP_CONTENT
+            );
+        }
+
+        final TextView tvCount = (TextView) dialog.findViewById(R.id.tv_doc_session_count);
+        final LinearLayout listContainer = (LinearLayout) dialog.findViewById(R.id.layout_doc_preview_list);
+        final Button btnAddMore = (Button) dialog.findViewById(R.id.btn_doc_add_more);
+        final Button btnSaveImages = (Button) dialog.findViewById(R.id.btn_doc_save_images);
+        final Button btnMergePdf = (Button) dialog.findViewById(R.id.btn_doc_merge_pdf);
+        final View btnClose = dialog.findViewById(R.id.btn_doc_session_close);
+        final View btnCancel = dialog.findViewById(R.id.btn_doc_session_cancel);
+        final ArrayList<Bitmap> previewBitmaps = new ArrayList<Bitmap>();
+
+        dialog.setOnDismissListener(new android.content.DialogInterface.OnDismissListener() {
+            @Override
+            public void onDismiss(android.content.DialogInterface d) {
+                for (Bitmap b : previewBitmaps) {
+                    if (b != null && !b.isRecycled()) {
+                        b.recycle();
+                    }
+                }
+                previewBitmaps.clear();
+            }
+        });
+
+        final Runnable refreshList = new Runnable() {
+            @Override
+            public void run() {
+                for (Bitmap b : previewBitmaps) {
+                    if (b != null && !b.isRecycled()) {
+                        b.recycle();
+                    }
+                }
+                previewBitmaps.clear();
+                listContainer.removeAllViews();
+
+                int count = capturedDocPaths.size();
+                if (count == 0) {
+                    tvCount.setText("0 صورة");
+                    btnSaveImages.setEnabled(false);
+                    btnSaveImages.setAlpha(0.45f);
+                    btnSaveImages.setText("حفظ الصور (< 500 KB)");
+                    btnMergePdf.setVisibility(View.GONE);
+
+                    TextView emptyTv = new TextView(MainActivity.this);
+                    emptyTv.setText("لا توجد صور ملتقطة حالياً. اضغط «+ تصوير صورة أخرى» لالتقاط مستند.");
+                    emptyTv.setTextColor(Color.parseColor("#64748B"));
+                    emptyTv.setTextSize(11.5f);
+                    emptyTv.setGravity(android.view.Gravity.CENTER);
+                    emptyTv.setPadding(dpToPx(12), dpToPx(24), dpToPx(12), dpToPx(24));
+                    listContainer.addView(emptyTv);
+                    return;
+                }
+
+                btnSaveImages.setEnabled(true);
+                btnSaveImages.setAlpha(1f);
+                tvCount.setText(count == 1 ? "1 صورة" : (count == 2 ? "صورتان" : (count + " صور")));
+
+                if (count == 1) {
+                    btnSaveImages.setText("حفظ الصورة (< 500 KB)");
+                    btnMergePdf.setVisibility(View.GONE); // لا يظهر خيار الدمج عند صورة واحدة فقط
+                } else {
+                    btnSaveImages.setText("حفظ الصور منفصلة (< 500 KB)");
+                    btnMergePdf.setVisibility(View.VISIBLE);
+                    btnMergePdf.setText("دمج الصور في ملف PDF (" + count + " صفحات)");
+                }
+
+                for (int i = 0; i < count; i++) {
+                    final int idx = i;
+                    final String path = capturedDocPaths.get(i);
+
+                    LinearLayout row = new LinearLayout(MainActivity.this);
+                    row.setOrientation(LinearLayout.HORIZONTAL);
+                    row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                    row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+                    GradientDrawable rowBg = new GradientDrawable();
+                    rowBg.setColor(Color.parseColor("#F8FAFC"));
+                    rowBg.setCornerRadius(dpToPx(10));
+                    rowBg.setStroke(dpToPx(1), Color.parseColor("#E2E8F0"));
+                    row.setBackground(rowBg);
+                    row.setPadding(dpToPx(8), dpToPx(6), dpToPx(8), dpToPx(6));
+
+                    LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    );
+                    rowLp.bottomMargin = dpToPx(6);
+                    row.setLayoutParams(rowLp);
+
+                    // رقم ترتيب الصورة في الجلسة
+                    TextView tvNum = new TextView(MainActivity.this);
+                    tvNum.setText(String.valueOf(i + 1));
+                    tvNum.setTextColor(Color.WHITE);
+                    tvNum.setTextSize(11f);
+                    tvNum.setTypeface(null, android.graphics.Typeface.BOLD);
+                    tvNum.setGravity(android.view.Gravity.CENTER);
+                    GradientDrawable numBg = new GradientDrawable();
+                    numBg.setShape(GradientDrawable.OVAL);
+                    numBg.setColor(Color.parseColor("#8A6512"));
+                    tvNum.setBackground(numBg);
+                    LinearLayout.LayoutParams numLp = new LinearLayout.LayoutParams(dpToPx(24), dpToPx(24));
+                    numLp.setMarginEnd(dpToPx(8));
+                    tvNum.setLayoutParams(numLp);
+                    row.addView(tvNum);
+
+                    // مصغّرة معاينة الصورة
+                    ImageView ivThumb = new ImageView(MainActivity.this);
+                    ivThumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                    GradientDrawable thumbBg = new GradientDrawable();
+                    thumbBg.setColor(Color.parseColor("#E2E8F0"));
+                    thumbBg.setCornerRadius(dpToPx(6));
+                    ivThumb.setBackground(thumbBg);
+                    Bitmap thumb = decodeDocPreviewThumbnail(path);
+                    if (thumb != null) {
+                        previewBitmaps.add(thumb);
+                        ivThumb.setImageBitmap(thumb);
+                    } else {
+                        ivThumb.setImageResource(R.drawable.ic_camera_white);
+                    }
+                    LinearLayout.LayoutParams thumbLp = new LinearLayout.LayoutParams(dpToPx(44), dpToPx(56));
+                    thumbLp.setMarginEnd(dpToPx(10));
+                    ivThumb.setLayoutParams(thumbLp);
+                    row.addView(ivThumb);
+
+                    // وصف الصفحة وحجم الملف الأصلي
+                    LinearLayout infoCol = new LinearLayout(MainActivity.this);
+                    infoCol.setOrientation(LinearLayout.VERTICAL);
+                    LinearLayout.LayoutParams infoLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                    infoCol.setLayoutParams(infoLp);
+
+                    TextView tvLabel = new TextView(MainActivity.this);
+                    tvLabel.setText("صفحة " + (i + 1));
+                    tvLabel.setTextColor(Color.parseColor("#0F2557"));
+                    tvLabel.setTextSize(12f);
+                    tvLabel.setTypeface(null, android.graphics.Typeface.BOLD);
+                    infoCol.addView(tvLabel);
+
+                    File f = new File(path);
+                    long rawKb = Math.max(1, Math.round(f.length() / 1024.0));
+                    TextView tvSize = new TextView(MainActivity.this);
+                    tvSize.setText("الحجم قبل الضغط: " + rawKb + " KB");
+                    tvSize.setTextColor(Color.parseColor("#64748B"));
+                    tvSize.setTextSize(9.8f);
+                    infoCol.addView(tvSize);
+                    row.addView(infoCol);
+
+                    // زر حذف الصورة قبل الحفظ
+                    Button btnDel = new Button(MainActivity.this);
+                    btnDel.setText("حذف");
+                    btnDel.setTextColor(Color.parseColor("#B91C1C"));
+                    btnDel.setTextSize(10.5f);
+                    btnDel.setTypeface(null, android.graphics.Typeface.BOLD);
+                    GradientDrawable delBg = new GradientDrawable();
+                    delBg.setColor(Color.parseColor("#FEE2E2"));
+                    delBg.setCornerRadius(dpToPx(8));
+                    delBg.setStroke(dpToPx(1), Color.parseColor("#FCA5A5"));
+                    btnDel.setBackground(delBg);
+                    btnDel.setPadding(dpToPx(10), 0, dpToPx(10), 0);
+                    btnDel.setMinWidth(0);
+                    btnDel.setMinimumWidth(0);
+                    LinearLayout.LayoutParams delLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        dpToPx(30)
+                    );
+                    btnDel.setLayoutParams(delLp);
+
+                    final Runnable self = this;
+                    btnDel.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            if (idx >= 0 && idx < capturedDocPaths.size()) {
+                                String removed = capturedDocPaths.remove(idx);
+                                try {
+                                    File rf = new File(removed);
+                                    if (rf.exists()) rf.delete();
+                                } catch (Exception ignored) {}
+                                self.run();
+                            }
+                        }
+                    });
+                    row.addView(btnDel);
+
+                    listContainer.addView(row);
+                }
+            }
+        };
+
+        refreshList.run();
+
+        btnAddMore.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dialog.dismiss();
+                activeDocReviewDialog = null;
+                startDocumentCameraFlow();
+            }
+        });
+
+        btnSaveImages.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (capturedDocPaths.isEmpty()) return;
+                final ArrayList<String> pathsToProcess = new ArrayList<String>(capturedDocPaths);
+                capturedDocPaths.clear();
+                dialog.dismiss();
+                activeDocReviewDialog = null;
+                processDocSessionAsSeparateImages(pathsToProcess);
+            }
+        });
+
+        btnMergePdf.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (capturedDocPaths.size() < 2) return;
+                final ArrayList<String> pathsToMerge = new ArrayList<String>(capturedDocPaths);
+                capturedDocPaths.clear();
+                dialog.dismiss();
+                activeDocReviewDialog = null;
+                processDocSessionAsMergedPdf(pathsToMerge);
+            }
+        });
+
+        View.OnClickListener cancelListener = new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dialog.dismiss();
+                activeDocReviewDialog = null;
+                clearDocCaptureSession();
+                tvStatus.setText("جاهز لاختيار وضغط الملفات تلقائياً...");
+            }
+        };
+        btnClose.setOnClickListener(cancelListener);
+        btnCancel.setOnClickListener(cancelListener);
+
+        activeDocReviewDialog = dialog;
+        dialog.show();
+    }
+
+    // ضغط صورة مستند واحدة بحد أقصى صارم أقل من 500 KB مع إعادة استخدام أدوات الضغط الموجودة
+    private byte[] compressSingleDocumentBytesUnder500Kb(byte[] rawBytes) throws Exception {
         if (rawBytes != null && rawBytes.length > 0 && rawBytes.length <= STRICT_DOC_MAX_BYTES) {
-            // إذا كانت الصورة المصوّرة بالفعل أقل من 495 KB نحفظها مباشرة دون إضعاف وضوحها
-            finalBytes = rawBytes;
-        } else {
-            Bitmap original = null;
-            if (rawBytes != null && rawBytes.length > 0) {
-                original = decodeBitmapWithExif(rawBytes);
-            }
-            if (original == null && fallbackBitmap != null) {
-                original = fallbackBitmap;
-            }
-            if (original == null) {
-                throw new Exception("لم يتم استلام صورة صالحة من الكاميرا.");
-            }
+            return rawBytes;
+        }
+        Bitmap original = (rawBytes != null && rawBytes.length > 0) ? decodeBitmapWithExif(rawBytes) : null;
+        if (original == null) {
+            throw new Exception("لم يتم استلام صورة صالحة.");
+        }
 
-            int currentDim = 2000;
-            Bitmap scaled = highQualitySteppedResample(original, currentDim);
-            ByteArrayOutputStream baos = new ByteArrayOutputStream();
-            int quality = 85;
+        int currentDim = 2000;
+        Bitmap scaled = highQualitySteppedResample(original, currentDim);
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        int quality = 85;
+        scaled.compress(Bitmap.CompressFormat.JPEG, quality, baos);
+
+        // المرحلة 1: خفض تدريجي متوازن للجودة مع الحفاظ على أبعاد عالية لوضوح الحروف والأختام
+        while (baos.size() > STRICT_DOC_MAX_BYTES && quality > 65) {
+            quality = Math.max(65, quality - 5);
+            baos.reset();
             scaled.compress(Bitmap.CompressFormat.JPEG, quality, baos);
+        }
 
-            // المرحلة 1: خفض تدريجي متوازن للجودة مع الحفاظ على أبعاد عالية لوضوح الحروف والأختام
-            while (baos.size() > STRICT_DOC_MAX_BYTES && quality > 65) {
-                quality = Math.max(65, quality - 5);
+        // المرحلة 2: تقليص هندسي هادئ للأبعاد عند الحاجة فقط
+        int[] dimQualities = new int[]{72, 65, 58, 50, 42};
+        while (baos.size() > STRICT_DOC_MAX_BYTES && currentDim > 960) {
+            currentDim = Math.max(960, Math.round(currentDim * 0.88f));
+            if (scaled != original) scaled.recycle();
+            scaled = highQualitySteppedResample(original, currentDim);
+            for (int q : dimQualities) {
                 baos.reset();
-                scaled.compress(Bitmap.CompressFormat.JPEG, quality, baos);
-            }
-
-            // المرحلة 2: تقليص هندسي هادئ للأبعاد عند الحاجة فقط مع الحفاظ على قابلية القراءة
-            int[] dimQualities = new int[]{72, 65, 58, 50, 42};
-            while (baos.size() > STRICT_DOC_MAX_BYTES && currentDim > 960) {
-                currentDim = Math.max(960, Math.round(currentDim * 0.88f));
-                if (scaled != original) {
-                    scaled.recycle();
-                }
-                scaled = highQualitySteppedResample(original, currentDim);
-                for (int q : dimQualities) {
-                    baos.reset();
-                    scaled.compress(Bitmap.CompressFormat.JPEG, q, baos);
-                    if (baos.size() <= STRICT_DOC_MAX_BYTES) {
-                        break;
-                    }
-                }
-            }
-
-            // المرحلة 3: خط أمان إضافي لضمان خروج الملف أقل من 500 KB حتى للصور المزدحمة جداً
-            int[] safetyDims = new int[]{840, 720};
-            for (int sDim : safetyDims) {
+                scaled.compress(Bitmap.CompressFormat.JPEG, q, baos);
                 if (baos.size() <= STRICT_DOC_MAX_BYTES) break;
-                if (scaled != original) {
-                    scaled.recycle();
-                }
-                scaled = highQualitySteppedResample(original, sDim);
-                for (int q = 50; q >= 30; q -= 8) {
-                    baos.reset();
-                    scaled.compress(Bitmap.CompressFormat.JPEG, q, baos);
-                    if (baos.size() <= STRICT_DOC_MAX_BYTES) {
-                        break;
-                    }
-                }
-            }
-
-            finalBytes = baos.toByteArray();
-            if (scaled != original) {
-                scaled.recycle();
-            }
-            if (original != fallbackBitmap) {
-                original.recycle();
             }
         }
 
-        final SavedResult saved = saveImageToPhoneGallery(finalBytes, outName);
-        final long finalKb = Math.max(1, Math.round(saved.sizeBytes / 1024.0));
-        final ArrayList<SavedResult> results = new ArrayList<SavedResult>();
-        results.add(saved);
+        // المرحلة 3: خط أمان إضافي لضمان خروج الملف أقل من 500 KB
+        int[] safetyDims = new int[]{840, 720};
+        for (int sDim : safetyDims) {
+            if (baos.size() <= STRICT_DOC_MAX_BYTES) break;
+            if (scaled != original) scaled.recycle();
+            scaled = highQualitySteppedResample(original, sDim);
+            for (int q = 50; q >= 30; q -= 8) {
+                baos.reset();
+                scaled.compress(Bitmap.CompressFormat.JPEG, q, baos);
+                if (baos.size() <= STRICT_DOC_MAX_BYTES) break;
+            }
+        }
 
-        runOnUiThread(new Runnable() {
+        byte[] finalBytes = baos.toByteArray();
+        if (scaled != original) scaled.recycle();
+        original.recycle();
+        return finalBytes;
+    }
+
+    // حفظ صور جلسة الخدمة #5 منفصلة (< 500 KB) داخل Daghta/Images
+    private void processDocSessionAsSeparateImages(final List<String> paths) {
+        final int total = paths.size();
+        tvStatus.setText(total == 1
+            ? "⏳ جاري ضغط المستند المصوّر إلى أقل من 500 KB..."
+            : "⏳ جاري ضغط وحفظ " + total + " صور داخل Daghta/Images (< 500 KB)...");
+
+        new Thread(new Runnable() {
             @Override
             public void run() {
-                tvStatus.setText("✅ تم تصوير المستند وضغطه وحفظه في Daghta/Images (" + finalKb + " KB)");
-                String toastMsg = "(تم حفظ المستند - الحجم النهائي: " + finalKb + " KB)";
-                showSmartToastWithResults(toastMsg, results, "image/jpeg");
+                try {
+                    final ArrayList<SavedResult> savedBatch = new ArrayList<SavedResult>();
+                    long totalBytes = 0;
+
+                    for (int i = 0; i < total; i++) {
+                        File f = new File(paths.get(i));
+                        if (!f.exists() || f.length() == 0) continue;
+                        byte[] rawBytes = readAllBytesFromUri(Uri.fromFile(f));
+                        byte[] finalBytes = compressSingleDocumentBytesUnder500Kb(rawBytes);
+                        String outName = "Daghta_doc_" + System.currentTimeMillis() + "_" + (i + 1) + ".jpg";
+                        SavedResult saved = saveImageToPhoneGallery(finalBytes, outName);
+                        totalBytes += saved.sizeBytes;
+                        savedBatch.add(saved);
+                    }
+
+                    if (savedBatch.isEmpty()) {
+                        throw new Exception("لا توجد صور صالحة للحفظ.");
+                    }
+
+                    final int savedCount = savedBatch.size();
+                    final long finalKb = Math.max(1, Math.round(savedBatch.get(savedCount - 1).sizeBytes / 1024.0));
+                    final long totalKb = Math.max(1, Math.round(totalBytes / 1024.0));
+
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            String statusText = savedCount == 1
+                                ? "✅ تم تصوير المستند وضغطه وحفظه في Daghta/Images (" + finalKb + " KB)"
+                                : "✅ تم حفظ " + savedCount + " صور مضغوطة في Daghta/Images (إجمالي: " + totalKb + " KB)";
+                            tvStatus.setText(statusText);
+                            String toastMsg = savedCount == 1
+                                ? "(تم حفظ المستند - الحجم النهائي: " + finalKb + " KB)"
+                                : "(تم حفظ " + savedCount + " صور - إجمالي: " + totalKb + " KB)";
+                            showSmartToastWithResults(toastMsg, savedBatch, "image/jpeg");
+                        }
+                    });
+                } catch (final Exception e) {
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            tvStatus.setText("❌ تعذر حفظ الصور: " + e.getMessage());
+                            Toast.makeText(MainActivity.this, "تعذر حفظ الصور: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                        }
+                    });
+                } finally {
+                    for (String p : paths) {
+                        try {
+                            File f = new File(p);
+                            if (f.exists()) f.delete();
+                        } catch (Exception ignored) {}
+                    }
+                }
             }
-        });
+        }).start();
+    }
+
+    // بناء ملف PDF مضغوط صارماً أقل من 500 KB لخدمة #5 مع إعادة استخدام renderBitmapsToDirectJpegPdf دون التأثير على الخدمة 2 أو 3
+    private byte[] createStrictDocPdfUnder500Kb(List<Bitmap> bitmaps) throws Exception {
+        int count = bitmaps.size();
+        int maxDim;
+        int quality;
+        if (count <= 2) {
+            maxDim = 1750;
+            quality = 78;
+        } else if (count <= 5) {
+            maxDim = Math.max(1350, 1580 - (count * 45));
+            quality = Math.max(66, 76 - (count * 2));
+        } else {
+            maxDim = Math.max(1150, 1360 - (count * 25));
+            quality = Math.max(58, 70 - count);
+        }
+
+        byte[] pdfBytes = renderBitmapsToDirectJpegPdf(bitmaps, maxDim, quality);
+
+        // المرحلة 1: خفض متوازن للجودة مع الحفاظ على مقروئية النصوص
+        while (pdfBytes.length > STRICT_DOC_MAX_BYTES && quality > 54) {
+            quality = Math.max(50, quality - 6);
+            pdfBytes = renderBitmapsToDirectJpegPdf(bitmaps, maxDim, quality);
+        }
+
+        // المرحلة 2: تقليص الأبعاد تدريجياً عند الحاجة حتى يصبح أقل من 495 KB
+        int[] fallbackDims = new int[]{1200, 1050, 920, 800, 700};
+        int[] fallbackQuals = new int[]{60, 52, 44, 38};
+        for (int fDim : fallbackDims) {
+            if (pdfBytes.length <= STRICT_DOC_MAX_BYTES) break;
+            if (fDim >= maxDim) continue;
+            for (int fQ : fallbackQuals) {
+                pdfBytes = renderBitmapsToDirectJpegPdf(bitmaps, fDim, fQ);
+                if (pdfBytes.length <= STRICT_DOC_MAX_BYTES) break;
+            }
+        }
+
+        // المرحلة 3: خط أمان أخير لضمان النزول تحت 500 KB لعدد كبير من الصفحات
+        if (pdfBytes.length > STRICT_DOC_MAX_BYTES) {
+            int[] lastDims = new int[]{620, 540, 480};
+            for (int lDim : lastDims) {
+                if (pdfBytes.length <= STRICT_DOC_MAX_BYTES) break;
+                for (int lQ = 36; lQ >= 24; lQ -= 6) {
+                    pdfBytes = renderBitmapsToDirectJpegPdf(bitmaps, lDim, lQ);
+                    if (pdfBytes.length <= STRICT_DOC_MAX_BYTES) break;
+                }
+            }
+        }
+
+        return pdfBytes;
+    }
+
+    // دمج صور جلسة الخدمة #5 بنفس ترتيب التقاطها في ملف PDF واحد (< 500 KB) وحفظه في Daghta/PDF
+    private void processDocSessionAsMergedPdf(final List<String> paths) {
+        final int total = paths.size();
+        tvStatus.setText("⏳ جاري دمج " + total + " صور في ملف PDF مضغوط (< 500 KB)...");
+
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final ArrayList<Bitmap> bitmaps = new ArrayList<Bitmap>();
+                try {
+                    for (int i = 0; i < total; i++) {
+                        File f = new File(paths.get(i));
+                        if (!f.exists() || f.length() == 0) continue;
+                        byte[] raw = readAllBytesFromUri(Uri.fromFile(f));
+                        Bitmap bmp = decodeBitmapWithExif(raw);
+                        if (bmp != null) {
+                            bitmaps.add(bmp);
+                        }
+                    }
+
+                    if (bitmaps.isEmpty()) {
+                        throw new Exception("تعذر قراءة الصور الملتقطة للدمج.");
+                    }
+
+                    final int pageCount = bitmaps.size();
+                    byte[] pdfBytes = createStrictDocPdfUnder500Kb(bitmaps);
+
+                    for (Bitmap b : bitmaps) {
+                        if (b != null && !b.isRecycled()) b.recycle();
+                    }
+                    bitmaps.clear();
+
+                    final SavedResult saved = saveBytesToStorage(pdfBytes, "Daghta_doc_merged", ".pdf", "application/pdf");
+                    final long finalKb = Math.max(1, Math.round(saved.sizeBytes / 1024.0));
+
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            tvStatus.setText("✅ تم دمج " + pageCount + " صفحات في PDF وحفظه في Daghta/PDF (" + finalKb + " KB)");
+                            showSmartToast("(تم حفظ PDF - الحجم النهائي: " + finalKb + " KB)", saved, "application/pdf");
+                        }
+                    });
+                } catch (final Exception e) {
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            tvStatus.setText("❌ تعذر دمج الصور في PDF: " + e.getMessage());
+                            Toast.makeText(MainActivity.this, "تعذر دمج الصور في PDF: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                        }
+                    });
+                } finally {
+                    for (Bitmap b : bitmaps) {
+                        if (b != null && !b.isRecycled()) b.recycle();
+                    }
+                    for (String p : paths) {
+                        try {
+                            File f = new File(p);
+                            if (f.exists()) f.delete();
+                        } catch (Exception ignored) {}
+                    }
+                }
+            }
+        }).start();
     }
 
     // ==================== 2. دمج مجموعة صور في ملف PDF واحد (< 500 KB) وحفظه تلقائياً ====================
@@ -2309,6 +2823,12 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (activeDocReviewDialog != null && activeDocReviewDialog.isShowing()) {
+            try {
+                activeDocReviewDialog.dismiss();
+            } catch (Exception ignored) {}
+            activeDocReviewDialog = null;
+        }
         if (hideToastRunnable != null) {
             toastHandler.removeCallbacks(hideToastRunnable);
             hideToastRunnable = null;

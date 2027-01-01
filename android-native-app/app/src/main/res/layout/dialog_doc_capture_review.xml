@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layoutDirection="rtl"
+    android:orientation="vertical"
+    android:background="@drawable/bg_save_dialog"
+    android:padding="14dp">
+
+    <!-- عنوان النافذة مع عدّاد الصور وزر الإغلاق -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginBottom="10dp">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="مراجعة المستندات الملتقطة"
+            android:textColor="#0F2557"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tv_doc_session_count"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="1 صورة"
+            android:textColor="#70520C"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:background="@drawable/bg_storage_icon_box"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:paddingTop="3dp"
+            android:paddingBottom="3dp"
+            android:layout_marginEnd="8dp" />
+
+        <TextView
+            android:id="@+id/btn_doc_session_close"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:gravity="center"
+            android:text="×"
+            android:textColor="#64748B"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="رتّب مراجعتك قبل الحفظ — يمكنك حذف أي صورة غير مرغوبة أو إضافة صور أخرى بنفس الترتيب."
+        android:textColor="#475569"
+        android:textSize="10.5sp"
+        android:lineSpacingExtra="1.5dp"
+        android:layout_marginBottom="8dp" />
+
+    <!-- قائمة معاينة الصور الملتقطة بالترتيب -->
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="240dp"
+        android:fillViewport="true"
+        android:layout_marginBottom="10dp">
+
+        <LinearLayout
+            android:id="@+id/layout_doc_preview_list"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+    </ScrollView>
+
+    <!-- إضافة صورة أخرى في نفس الجلسة -->
+    <Button
+        android:id="@+id/btn_doc_add_more"
+        android:layout_width="match_parent"
+        android:layout_height="38dp"
+        android:text="+ تصوير صورة أخرى"
+        android:textColor="#FFFFFF"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:background="@drawable/bg_card_gold"
+        android:layout_marginBottom="7dp" />
+
+    <!-- حفظ الصور منفصلة (< 500 KB) في Daghta/Images -->
+    <Button
+        android:id="@+id/btn_doc_save_images"
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:text="حفظ الصورة (&lt; 500 KB)"
+        android:textColor="#FFFFFF"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:background="@drawable/bg_card_blue"
+        android:layout_marginBottom="7dp" />
+
+    <!-- خيار اختياري يظهر فقط عند تصوير أكثر من صورة -->
+    <Button
+        android:id="@+id/btn_doc_merge_pdf"
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:text="دمج الصور في ملف PDF"
+        android:textColor="#FFFFFF"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:background="@drawable/bg_card_burgundy"
+        android:visibility="gone"
+        android:layout_marginBottom="6dp" />
+
+    <TextView
+        android:id="@+id/btn_doc_session_cancel"
+        android:layout_width="match_parent"
+        android:layout_height="32dp"
+        android:gravity="center"
+        android:text="إلغاء وحذف الصور المؤقتة"
+        android:textColor="#64748B"
+        android:textSize="11sp"
+        android:textStyle="bold" />
+
+</LinearLayout>

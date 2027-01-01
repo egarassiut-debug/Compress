@@ -149,7 +149,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/feature_offline"
-                        android:textColor="#2B5B84"
+                        android:textColor="#1D4ED8"
                         android:textSize="9.2sp"
                         android:textStyle="bold"
                         android:maxLines="1" />
@@ -179,7 +179,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/feature_one_tap"
-                        android:textColor="#A84F22"
+                        android:textColor="#C2410C"
                         android:textSize="9.2sp"
                         android:textStyle="bold"
                         android:maxLines="1" />
@@ -209,7 +209,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/feature_light"
-                        android:textColor="#8C2D41"
+                        android:textColor="#BE123C"
                         android:textSize="9.2sp"
                         android:textStyle="bold"
                         android:maxLines="1" />
@@ -240,7 +240,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/feature_quality"
-                        android:textColor="#1D5F75"
+                        android:textColor="#0F766E"
                         android:textSize="9.2sp"
                         android:textStyle="bold"
                         android:maxLines="1"
@@ -248,35 +248,46 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- تنبيه مكان حفظ الملفات الموحد في مجلد Daghta (منقول لأعلى الخدمات مباشرة) -->
+            <!-- تنبيه مكان حفظ الملفات الموحد في مجلد Daghta (بطاقة مستقلة بخلفية زرقاء فاتحة واضحة) -->
             <LinearLayout
                 android:id="@+id/layout_storage_notice"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layoutDirection="rtl"
                 android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:background="@drawable/bg_status_pill"
-                android:paddingLeft="9dp"
-                android:paddingRight="9dp"
-                android:paddingTop="6dp"
-                android:paddingBottom="6dp"
-                android:layout_marginBottom="6dp">
+                android:gravity="top"
+                android:background="@drawable/bg_storage_notice"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:layout_marginBottom="7dp">
 
-                <ImageView
-                    android:layout_width="15dp"
-                    android:layout_height="15dp"
-                    android:src="@drawable/ic_folder_storage"
-                    android:layout_marginEnd="7dp"
-                    android:contentDescription="@null" />
+                <FrameLayout
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:background="@drawable/bg_storage_icon_box"
+                    android:layout_marginEnd="8dp"
+                    android:layout_marginTop="1dp">
+
+                    <ImageView
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_folder_storage"
+                        android:contentDescription="@null" />
+                </FrameLayout>
 
                 <TextView
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:text="@string/saved_in_downloads"
-                    android:textColor="#475569"
-                    android:textSize="9.1sp"
-                    android:lineSpacingExtra="1.5dp" />
+                    android:textColor="#1E3A5F"
+                    android:textSize="9.2sp"
+                    android:gravity="start"
+                    android:textDirection="rtl"
+                    android:lineSpacingExtra="2dp" />
             </LinearLayout>
 
             <!-- عنوان قسم الخدمات الست -->
@@ -850,7 +861,7 @@
                     android:contentDescription="@null" />
             </LinearLayout>
 
-            <!-- 6. الخدمة السادسة (البنفسجي): منظومة النيابة ومحكمة الأسرة ورفع القضايا عن بعد ومصر الرقمية -->
+            <!-- 6. الخدمة السادسة (البنفسجي): منظومة النيابة ومحكمة الأسرة وإيداع القضايا عن بعد ومصر الرقمية -->
             <LinearLayout
                 android:id="@+id/card_portals"
                 android:layout_width="match_parent"
