@@ -192,6 +192,8 @@ public class MainActivity extends Activity {
         btnCompressPdf = findViewById(R.id.btn_compress_pdf);
         btnMergePdf = findViewById(R.id.btn_merge_pdf);
         btnQrScanner = findViewById(R.id.btn_qr_scanner);
+        View btnQrQuickCamera = findViewById(R.id.btn_qr_quick_camera);
+        View btnQrQuickGallery = findViewById(R.id.btn_qr_quick_gallery);
         btnShareAppHeader = (Button) findViewById(R.id.btn_share_app_header);
         cardPortals = findViewById(R.id.card_portals);
         btnEditTargetImage = findViewById(R.id.btn_edit_target_image);
@@ -220,6 +222,7 @@ public class MainActivity extends Activity {
         btnDialogOpen = (Button) findViewById(R.id.btn_dialog_open);
 
         requestAppPermissions();
+        migrateLegacyManzomaLawyerFolderAsync();
 
         // 1. تصغير حجم الصور (صورة أو أكثر دفعة واحدة في الأمر الواحد < 500 KB)
         btnCompressImage.setOnClickListener(new View.OnClickListener() {
@@ -293,7 +296,27 @@ public class MainActivity extends Activity {
             });
         }
 
-        // 4. قراءة الباركود وQR Code (نافذة اختيار: الكاميرا أو صورة من الاستوديو)
+        // 4. قراءة الباركود وQR Code (نافذة اختيار + زرّي تشغيل سريع: الكاميرا أو الاستوديو)
+        if (btnQrQuickCamera != null) {
+            btnQrQuickCamera.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    Intent intent = new Intent(MainActivity.this, QrScannerActivity.class);
+                    intent.putExtra(QrScannerActivity.EXTRA_START_MODE, QrScannerActivity.MODE_CAMERA);
+                    startActivity(intent);
+                }
+            });
+        }
+        if (btnQrQuickGallery != null) {
+            btnQrQuickGallery.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    Intent intent = new Intent(MainActivity.this, QrScannerActivity.class);
+                    intent.putExtra(QrScannerActivity.EXTRA_START_MODE, QrScannerActivity.MODE_GALLERY);
+                    startActivity(intent);
+                }
+            });
+        }
         if (btnQrScanner != null) {
             btnQrScanner.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -519,6 +542,14 @@ public class MainActivity extends Activity {
             if (perms.size() > 0) {
                 requestPermissions(perms.toArray(new String[0]), 200);
             }
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == 200) {
+            migrateLegacyManzomaLawyerFolderAsync();
         }
     }
 
@@ -885,8 +916,8 @@ public class MainActivity extends Activity {
                 @Override
                 public void run() {
                     String statusText = total == 1
-                        ? "✅ تم حفظ الصورة بالمعرض (" + finalKb + " KB)"
-                        : "✅ تم حفظ " + total + " صور بالمعرض (إجمالي: " + totalKb + " KB)";
+                        ? "✅ تم حفظ الصورة في Daghta/Images (" + finalKb + " KB)"
+                        : "✅ تم حفظ " + total + " صور في Daghta/Images (إجمالي: " + totalKb + " KB)";
                     tvStatus.setText(statusText);
 
                     String toastMsg = total == 1
@@ -946,65 +977,9 @@ public class MainActivity extends Activity {
         return result;
     }
 
-    // حفظ مباشر ومضمون في معرض صور الهاتف (يدعم Android 7 حتى Android 15 عبر MediaStore)
+    // حفظ مباشر ومضمون للصور داخل مجلد Daghta/Images المشترك دون الاعتماد على التخزين الداخلي للتطبيق
     private SavedResult saveImageToPhoneGallery(byte[] bytes, String fileName) throws Exception {
-        SavedResult res = new SavedResult();
-        res.sizeBytes = bytes.length;
-        res.displayName = fileName;
-
-        // 1. استخدام MediaStore في أندرويد 10+ (Scoped Storage الآمن بدون أي قيود)
-        if (Build.VERSION.SDK_INT >= 29) {
-            try {
-                ContentResolver resolver = getContentResolver();
-                ContentValues values = new ContentValues();
-                values.put(MediaStore.Images.Media.DISPLAY_NAME, fileName);
-                values.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
-                values.put("relative_path", Environment.DIRECTORY_PICTURES + "/ManzomaLawyer");
-
-                Uri uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
-                if (uri != null) {
-                    OutputStream os = resolver.openOutputStream(uri);
-                    if (os != null) {
-                        os.write(bytes);
-                        os.flush();
-                        os.close();
-                        res.contentUri = uri;
-                        return res;
-                    }
-                }
-            } catch (Exception ignored) {}
-        }
-
-        // 2. مسار الملفات الكلاسيكي لأندرويد 9 وما قبله أو عند توفر الصلاحية
-        File[] candidateDirs = new File[] {
-            new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "ManzomaLawyer"),
-            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM),
-            getExternalFilesDir(Environment.DIRECTORY_PICTURES),
-            getFilesDir()
-        };
-
-        for (File dir : candidateDirs) {
-            if (dir == null) continue;
-            try {
-                if (!dir.exists()) dir.mkdirs();
-                File targetFile = new File(dir, fileName);
-                FileOutputStream fos = new FileOutputStream(targetFile);
-                fos.write(bytes);
-                fos.flush();
-                fos.close();
-
-                try {
-                    MediaScannerConnection.scanFile(this,
-                        new String[]{ targetFile.getAbsolutePath() },
-                        new String[]{ "image/jpeg" }, null);
-                } catch (Exception ignored) {}
-
-                res.file = targetFile;
-                return res;
-            } catch (Exception ignored) {}
-        }
-
-        throw new Exception("تعذر حفظ الصورة في المعرض.");
+        return saveToDaghtaFolder(bytes, fileName, "Images", "image/jpeg", true);
     }
 
     // ==================== 2. دمج مجموعة صور في ملف PDF واحد (< 500 KB) وحفظه تلقائياً ====================
@@ -1041,7 +1016,7 @@ public class MainActivity extends Activity {
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                tvStatus.setText("✅ تم دمج " + pageCount + " صور في PDF واحد وحفظه بالتنزيلات (" + finalKb + " KB)");
+                tvStatus.setText("✅ تم دمج " + pageCount + " صور في PDF وحفظه في Daghta/PDF (" + finalKb + " KB)");
                 showSmartToast("(تم الحفظ - الحجم: " + finalKb + " KB)", saved, "application/pdf");
             }
         });
@@ -1124,7 +1099,7 @@ public class MainActivity extends Activity {
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                tvStatus.setText("✅ تم حفظ ملف الـ PDF بالتنزيلات بنجاح (" + finalKb + " KB)");
+                tvStatus.setText("✅ تم حفظ ملف PDF في Daghta/PDF بنجاح (" + finalKb + " KB)");
                 showSmartToast("(تم الحفظ - الحجم: " + finalKb + " KB)", saved, "application/pdf");
             }
         });
@@ -1189,8 +1164,8 @@ public class MainActivity extends Activity {
         currentDialogExt = dotIdx > 0 ? rawName.substring(dotIdx) : (isImage ? ".jpg" : ".pdf");
 
         final String locationText = isImage
-            ? "تم الحفظ في الاستوديو بنجاح"
-            : "تم الحفظ في مجلد التنزيلات (Downloads) بنجاح";
+            ? "تم الحفظ في مجلد Daghta/Images بنجاح"
+            : "تم الحفظ في مجلد Daghta/PDF بنجاح";
 
         tvDialogLocation.setText(locationText);
         tvDialogSize.setText(message != null ? message : ("(الحجم: " + Math.max(1, latest.sizeBytes / 1024) + " KB)"));
@@ -1627,63 +1602,423 @@ public class MainActivity extends Activity {
         return baos.toByteArray();
     }
 
-    // حفظ آمن ومضمون للملف في مجلد التنزيلات Downloads (يدعم Android 7 حتى Android 15 عبر MediaStore)
+    // حفظ آمن ومضمون لملفات PDF داخل مجلد Daghta/PDF المشترك دون الاعتماد على التخزين الداخلي للتطبيق
     private SavedResult saveBytesToStorage(byte[] bytes, String prefix, String extension, String mimeType) throws Exception {
         String filename = prefix + "_" + System.currentTimeMillis() + extension;
+        String subFolder = (mimeType != null && mimeType.startsWith("image/")) ? "Images" : "PDF";
+        boolean isImage = "Images".equals(subFolder);
+        return saveToDaghtaFolder(bytes, filename, subFolder, mimeType, isImage);
+    }
+
+    // محرك الحفظ الموحد في المجلد العام المشترك Daghta/<Images|PDF> متوافق مع جميع إصدارات أندرويد (API 21+)
+    // ولا يُحذف عند إزالة التطبيق، ولا يعتمد على التخزين الداخلي الخاص بالتطبيق.
+    private SavedResult saveToDaghtaFolder(
+            byte[] bytes,
+            String desiredName,
+            String subFolder,
+            String mimeType,
+            boolean isImage) throws Exception {
         SavedResult res = new SavedResult();
         res.sizeBytes = bytes.length;
-        res.displayName = filename;
+        String safeName = desiredName;
+        String effectiveMime = mimeType != null ? mimeType : (isImage ? "image/jpeg" : "application/pdf");
 
-        if (Build.VERSION.SDK_INT >= 29) {
+        // 1. الكتابة المباشرة في المسار العام /Daghta/<Images|PDF> في أندرويد 5–9 (أو 10 مع legacy، أو 11+ مع إذن كل الملفات)
+        boolean tryDirectRoot = (Build.VERSION.SDK_INT <= 29)
+            || (Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager());
+        if (tryDirectRoot) {
             try {
-                ContentResolver resolver = getContentResolver();
-                ContentValues values = new ContentValues();
-                values.put(MediaStore.MediaColumns.DISPLAY_NAME, filename);
-                values.put(MediaStore.MediaColumns.MIME_TYPE, mimeType);
-                values.put("relative_path", Environment.DIRECTORY_DOWNLOADS);
+                File rootDaghta = new File(Environment.getExternalStorageDirectory(), "Daghta");
+                File targetDir = new File(rootDaghta, subFolder);
+                if (!targetDir.exists()) {
+                    targetDir.mkdirs();
+                }
+                if (targetDir.exists() && targetDir.isDirectory() && targetDir.canWrite()) {
+                    File targetFile = resolveUniqueFile(targetDir, safeName);
+                    FileOutputStream fos = new FileOutputStream(targetFile);
+                    fos.write(bytes);
+                    fos.flush();
+                    fos.close();
 
-                Uri downloadsUri = Uri.parse("content://media/external/downloads");
-                Uri uri = resolver.insert(downloadsUri, values);
-                if (uri != null) {
-                    OutputStream os = resolver.openOutputStream(uri);
-                    if (os != null) {
-                        os.write(bytes);
-                        os.flush();
-                        os.close();
-                        res.contentUri = uri;
+                    if (targetFile.exists() && targetFile.length() == bytes.length) {
+                        try {
+                            MediaScannerConnection.scanFile(
+                                this,
+                                new String[]{ targetFile.getAbsolutePath() },
+                                new String[]{ effectiveMime },
+                                null
+                            );
+                        } catch (Exception ignored) {}
+                        res.file = targetFile;
+                        res.displayName = targetFile.getName();
                         return res;
                     }
                 }
             } catch (Exception ignored) {}
         }
 
-        File[] candidateDirs = new File[] {
-            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS),
-            new File("/storage/emulated/0/Download"),
-            getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),
-            getFilesDir()
-        };
+        // 2. مسار Scoped Storage العام لأندرويد 10+ (لا يحتاج أي إذن خاص، ويبقى محفوظاً بعد إزالة التطبيق)
+        if (Build.VERSION.SDK_INT >= 29) {
+            ContentResolver resolver = getContentResolver();
+            String downloadsRelPath = Environment.DIRECTORY_DOWNLOADS + "/Daghta/" + subFolder;
+            SavedResult dlSaved = tryInsertIntoMediaStore(
+                resolver,
+                Uri.parse("content://media/external/downloads"),
+                downloadsRelPath,
+                safeName,
+                effectiveMime,
+                bytes
+            );
+            if (dlSaved != null) {
+                return dlSaved;
+            }
 
-        for (File dir : candidateDirs) {
-            if (dir == null) continue;
-            try {
-                if (!dir.exists()) {
-                    dir.mkdirs();
+            // احتياطي عام للصور فقط إذا رفضت واجهة الجهاز وضع image/jpeg داخل Downloads
+            if (isImage) {
+                String picsRelPath = Environment.DIRECTORY_PICTURES + "/Daghta/Images";
+                SavedResult picSaved = tryInsertIntoMediaStore(
+                    resolver,
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    picsRelPath,
+                    safeName,
+                    effectiveMime,
+                    bytes
+                );
+                if (picSaved != null) {
+                    return picSaved;
                 }
-                File target = new File(dir, filename);
-                FileOutputStream fos = new FileOutputStream(target);
-                fos.write(bytes);
-                fos.flush();
-                fos.close();
-                if (target.exists() && target.length() > 0) {
-                    res.file = target;
-                    return res;
+            }
+        }
+
+        // 3. مسار عام احتياطي للأنظمة القديمة (API <= 29) تحت مجلد Downloads/Daghta المشترك فقط
+        if (Build.VERSION.SDK_INT <= 29) {
+            try {
+                File publicDl = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                File targetDir = new File(new File(publicDl, "Daghta"), subFolder);
+                if (!targetDir.exists()) {
+                    targetDir.mkdirs();
+                }
+                if (targetDir.exists() && targetDir.isDirectory()) {
+                    File targetFile = resolveUniqueFile(targetDir, safeName);
+                    FileOutputStream fos = new FileOutputStream(targetFile);
+                    fos.write(bytes);
+                    fos.flush();
+                    fos.close();
+                    if (targetFile.exists() && targetFile.length() == bytes.length) {
+                        try {
+                            MediaScannerConnection.scanFile(
+                                this,
+                                new String[]{ targetFile.getAbsolutePath() },
+                                new String[]{ effectiveMime },
+                                null
+                            );
+                        } catch (Exception ignored) {}
+                        res.file = targetFile;
+                        res.displayName = targetFile.getName();
+                        return res;
+                    }
                 }
             } catch (Exception ignored) {}
         }
 
-        throw new Exception("تعذر الوصول لوحدة التخزين لحفظ الملف.");
+        throw new Exception("تعذر حفظ الملف في مجلد Daghta/" + subFolder + " العام. يرجى منح إذن التخزين ثم إعادة المحاولة.");
+    }
+
+    private SavedResult tryInsertIntoMediaStore(
+            ContentResolver resolver,
+            Uri collectionUri,
+            String relativePath,
+            String desiredName,
+            String mimeType,
+            byte[] bytes) {
+        try {
+            String uniqueName = resolveUniqueMediaStoreName(resolver, collectionUri, relativePath, desiredName);
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.MediaColumns.DISPLAY_NAME, uniqueName);
+            values.put(MediaStore.MediaColumns.MIME_TYPE, mimeType);
+            values.put("relative_path", relativePath);
+
+            Uri uri = resolver.insert(collectionUri, values);
+            if (uri == null) {
+                return null;
+            }
+            OutputStream os = null;
+            try {
+                os = resolver.openOutputStream(uri);
+                if (os == null) {
+                    resolver.delete(uri, null, null);
+                    return null;
+                }
+                os.write(bytes);
+                os.flush();
+            } finally {
+                if (os != null) {
+                    try { os.close(); } catch (Exception ignored) {}
+                }
+            }
+            if (verifyUriSizeMatches(uri, bytes.length)) {
+                SavedResult res = new SavedResult();
+                res.contentUri = uri;
+                res.sizeBytes = bytes.length;
+                String actualName = queryDisplayNameFromUri(uri);
+                res.displayName = (actualName != null && !actualName.isEmpty()) ? actualName : uniqueName;
+                return res;
+            }
+            try { resolver.delete(uri, null, null); } catch (Exception ignored) {}
+        } catch (Exception ignored) {}
+        return null;
+    }
+
+    private boolean verifyUriSizeMatches(Uri uri, long expectedBytes) {
+        Cursor c = null;
+        try {
+            c = getContentResolver().query(uri, new String[]{ OpenableColumns.SIZE }, null, null, null);
+            if (c != null && c.moveToFirst()) {
+                int idx = c.getColumnIndex(OpenableColumns.SIZE);
+                if (idx >= 0 && !c.isNull(idx)) {
+                    return c.getLong(idx) == expectedBytes && expectedBytes > 0;
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (c != null) {
+                try { c.close(); } catch (Exception ignored) {}
+            }
+        }
+        InputStream is = null;
+        try {
+            is = getContentResolver().openInputStream(uri);
+            if (is == null) return false;
+            byte[] buf = new byte[8192];
+            long total = 0;
+            int r;
+            while ((r = is.read(buf)) != -1) {
+                total += r;
+            }
+            return total == expectedBytes && expectedBytes > 0;
+        } catch (Exception ignored) {
+            return false;
+        } finally {
+            if (is != null) {
+                try { is.close(); } catch (Exception ignored) {}
+            }
+        }
+    }
+
+    private File resolveUniqueFile(File dir, String desiredName) {
+        File candidate = new File(dir, desiredName);
+        if (!candidate.exists()) {
+            return candidate;
+        }
+        int dotIdx = desiredName.lastIndexOf('.');
+        String stem = dotIdx > 0 ? desiredName.substring(0, dotIdx) : desiredName;
+        String ext = dotIdx > 0 ? desiredName.substring(dotIdx) : "";
+        int counter = 1;
+        while (candidate.exists() && counter < 500) {
+            candidate = new File(dir, stem + "_" + counter + ext);
+            counter++;
+        }
+        return candidate;
+    }
+
+    private String resolveUniqueMediaStoreName(
+            ContentResolver resolver,
+            Uri collectionUri,
+            String relativePath,
+            String desiredName) {
+        if (!mediaStoreNameExists(resolver, collectionUri, relativePath, desiredName)) {
+            return desiredName;
+        }
+        int dotIdx = desiredName.lastIndexOf('.');
+        String stem = dotIdx > 0 ? desiredName.substring(0, dotIdx) : desiredName;
+        String ext = dotIdx > 0 ? desiredName.substring(dotIdx) : "";
+        int counter = 1;
+        while (counter < 500) {
+            String candidate = stem + "_" + counter + ext;
+            if (!mediaStoreNameExists(resolver, collectionUri, relativePath, candidate)) {
+                return candidate;
+            }
+            counter++;
+        }
+        return desiredName;
+    }
+
+    private boolean mediaStoreNameExists(
+            ContentResolver resolver,
+            Uri collectionUri,
+            String relativePath,
+            String name) {
+        Cursor c = null;
+        try {
+            c = resolver.query(
+                collectionUri,
+                new String[]{ MediaStore.MediaColumns._ID },
+                MediaStore.MediaColumns.DISPLAY_NAME + "=? AND relative_path LIKE ?",
+                new String[]{ name, relativePath + "%" },
+                null
+            );
+            return c != null && c.moveToFirst();
+        } catch (Exception ignored) {
+            return false;
+        } finally {
+            if (c != null) {
+                try { c.close(); } catch (Exception ignored) {}
+            }
+        }
+    }
+
+    private boolean fileAlreadyExistsInDaghta(String subFolder, String name) {
+        if (name == null || name.isEmpty()) return false;
+        try {
+            File f1 = new File(new File(Environment.getExternalStorageDirectory(), "Daghta"), subFolder + "/" + name);
+            if (f1.exists() && f1.length() > 0) return true;
+        } catch (Exception ignored) {}
+        try {
+            File f2 = new File(
+                new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Daghta"),
+                subFolder + "/" + name
+            );
+            if (f2.exists() && f2.length() > 0) return true;
+        } catch (Exception ignored) {}
+        if (Build.VERSION.SDK_INT >= 29) {
+            ContentResolver resolver = getContentResolver();
+            if (mediaStoreNameExists(
+                    resolver,
+                    Uri.parse("content://media/external/downloads"),
+                    Environment.DIRECTORY_DOWNLOADS + "/Daghta/" + subFolder,
+                    name)) {
+                return true;
+            }
+            if ("Images".equals(subFolder) && mediaStoreNameExists(
+                    resolver,
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    Environment.DIRECTORY_PICTURES + "/Daghta/Images",
+                    name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // نقل آمن للملفات القديمة من مجلد ManzomaLawyer إلى مجلد Daghta/<Images|PDF>
+    // - يتحقق من عدم وجود ملف بنفس الاسم لتجنب التكرار أو الاستبدال.
+    // - يتحقق من مطابقة حجم النسخة الجديدة قبل حذف النسخة القديمة.
+    private boolean legacyMigrationRunning = false;
+
+    private synchronized void migrateLegacyManzomaLawyerFolderAsync() {
+        if (legacyMigrationRunning) return;
+        legacyMigrationRunning = true;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    migrateLegacyFilesFromFileSystem();
+                    if (Build.VERSION.SDK_INT >= 29) {
+                        migrateLegacyImagesFromMediaStore();
+                    }
+                } catch (Throwable ignored) {
+                } finally {
+                    legacyMigrationRunning = false;
+                }
+            }
+        }).start();
+    }
+
+    private void migrateLegacyFilesFromFileSystem() {
+        try {
+            File oldDir = new File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+                "ManzomaLawyer"
+            );
+            if (!oldDir.exists() || !oldDir.isDirectory()) return;
+            File[] files = oldDir.listFiles();
+            if (files == null || files.length == 0) return;
+
+            for (File oldFile : files) {
+                if (oldFile == null || !oldFile.isFile() || oldFile.length() <= 0) continue;
+                String name = oldFile.getName();
+                String lower = name.toLowerCase(Locale.US);
+                boolean isPdf = lower.endsWith(".pdf");
+                boolean isImg = lower.endsWith(".jpg") || lower.endsWith(".jpeg")
+                    || lower.endsWith(".png") || lower.endsWith(".webp");
+                if (!isPdf && !isImg) continue;
+
+                String subFolder = isPdf ? "PDF" : "Images";
+                String mime = isPdf ? "application/pdf" : "image/jpeg";
+
+                // عدم الاستبدال أو إنشاء نسخ مكررة إذا وُجد ملف بالاسم نفسه مسبقاً
+                if (fileAlreadyExistsInDaghta(subFolder, name)) {
+                    continue;
+                }
+
+                try {
+                    byte[] raw = readAllBytesFromUri(Uri.fromFile(oldFile));
+                    if (raw.length != oldFile.length() || raw.length <= 0) continue;
+
+                    SavedResult migrated = saveToDaghtaFolder(raw, name, subFolder, mime, isImg);
+                    boolean verified = (migrated != null && migrated.sizeBytes == raw.length)
+                        && ((migrated.file != null && migrated.file.exists() && migrated.file.length() == raw.length)
+                            || (migrated.contentUri != null && verifyUriSizeMatches(migrated.contentUri, raw.length)));
+                    if (verified) {
+                        oldFile.delete();
+                    }
+                } catch (Exception ignored) {}
+            }
+
+            File[] remaining = oldDir.listFiles();
+            if (remaining != null && remaining.length == 0) {
+                oldDir.delete();
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void migrateLegacyImagesFromMediaStore() {
+        Cursor c = null;
+        try {
+            ContentResolver resolver = getContentResolver();
+            Uri collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+            c = resolver.query(
+                collection,
+                new String[]{
+                    MediaStore.MediaColumns._ID,
+                    MediaStore.MediaColumns.DISPLAY_NAME,
+                    MediaStore.MediaColumns.SIZE,
+                    MediaStore.MediaColumns.MIME_TYPE,
+                    "relative_path"
+                },
+                "relative_path LIKE ?",
+                new String[]{ "%ManzomaLawyer%" },
+                null
+            );
+            if (c == null) return;
+            while (c.moveToNext()) {
+                long id = c.getLong(0);
+                String name = c.getString(1);
+                long size = c.getLong(2);
+                String mime = c.getString(3);
+                if (name == null || name.isEmpty() || size <= 0) continue;
+                if (fileAlreadyExistsInDaghta("Images", name)) continue;
+
+                Uri oldUri = Uri.withAppendedPath(collection, String.valueOf(id));
+                try {
+                    byte[] raw = readAllBytesFromUri(oldUri);
+                    if (raw.length <= 0 || raw.length != size) continue;
+                    String effectiveMime = (mime != null && !mime.isEmpty()) ? mime : "image/jpeg";
+                    SavedResult migrated = saveToDaghtaFolder(raw, name, "Images", effectiveMime, true);
+                    boolean verified = (migrated != null && migrated.sizeBytes == raw.length)
+                        && ((migrated.file != null && migrated.file.exists() && migrated.file.length() == raw.length)
+                            || (migrated.contentUri != null && verifyUriSizeMatches(migrated.contentUri, raw.length)));
+                    if (verified) {
+                        resolver.delete(oldUri, null, null);
+                    }
+                } catch (Exception ignored) {}
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (c != null) {
+                try { c.close(); } catch (Exception ignored) {}
+            }
+        }
     }
 
     @Override

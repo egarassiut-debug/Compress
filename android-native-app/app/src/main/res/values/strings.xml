@@ -2,8 +2,12 @@
 <resources>
     <string name="app_name">ضغطة</string>
     <string name="app_tagline">ضغط مستندات المحامي لأقل من 500 KB</string>
-    <string name="welcome_title">أهلاً بك زميلي المحامي</string>
-    <string name="welcome_subtitle">اضغط مستنداتك وصورك بضغطة واحدة، بدون إنترنت، وبجودة عالية واجعلها جاهزة لتقديم الطلبات على منظومه النيابة والمحاكم.</string>
+    <string name="welcome_title">أهلاً بك زميلي المحامي ⚖️</string>
+    <string name="welcome_subtitle">اضغط صورك ومستنداتك بضغطة واحدة، ووفر مساحة على موبايلك، وجهزها لاى موقع</string>
+    <string name="feature_offline">بدون إنترنت</string>
+    <string name="feature_one_tap">بضغطة واحدة</string>
+    <string name="feature_light">خفيف الحجم</string>
+    <string name="feature_quality">الحفاظ على الجودة</string>
     <string name="section_tools">اضغط على الخدمة التي تريدها</string>
     <string name="service_1_title">تصغير حجم الصور</string>
     <string name="service_1_desc">ضغط صورة أو أكثر بألوان كاملة وحفظها بالمعرض</string>
@@ -13,10 +17,10 @@
     <string name="service_3_desc">دمج أوراق المحاضر والحوافظ بدقة A4 حادة</string>
     <string name="service_qr_title">قراءة الباركود وQR Code</string>
     <string name="service_qr_desc">مسح رموز QR والباركود الخطي بالكاميرا مع النسخ وفتح الروابط</string>
-    <string name="service_5_title">منظومة النيابة ومحكمة الأسرة</string>
+    <string name="service_5_title">منظومة النيابة ومحكمة الأسرة ورفع القضايا عن بعد ومصر الرقمية</string>
     <string name="service_5_desc">النيابة العامة ومحكمة الأسرة ومصر الرقمية (10 مواقع)</string>
     <string name="btn_share_app">مشاركة</string>
-    <string name="saved_in_downloads">الصور تُحفظ تلقائياً في المعرض (Gallery)، وملفات الـ PDF في التنزيلات (Downloads).</string>
+    <string name="saved_in_downloads">تُحفظ الصور في Daghta/Images وملفات PDF في Daghta/PDF خارج مساحة التطبيق (داخل مجلد التنزيلات في أندرويد 10+) ولا تُحذف تلقائياً عند إزالة التطبيق؛ يُنصح بالاحتفاظ بمجلد Daghta وملفاته قبل إلغاء التثبيت.</string>
     <string name="brand_credit">Al-Hawai Tech</string>
     <string name="brand_email">alhawitech@gmail.com</string>
     <string name="brand_contact_hint">للتواصل مع المطور وإرسال المشكلات والمقترحات</string>
