@@ -15,9 +15,9 @@
     <string name="service_2_desc">تقليص العرائض والمذكرات مع الحفاظ على الأختام</string>
     <string name="service_3_title">دمج الصور في ملف PDF واحد</string>
     <string name="service_3_desc">دمج أوراق المحاضر والحوافظ بدقة A4 حادة</string>
-    <string name="service_qr_title">قراءة الباركود وQR Code</string>
+    <string name="service_qr_title">قراءة الباركود و QR Code</string>
     <string name="service_qr_desc">مسح رموز QR والباركود الخطي بالكاميرا مع النسخ وفتح الروابط</string>
-    <string name="service_5_title">منظومة النيابة ومحكمة الأسرة ورفع القضايا عن بعد ومصر الرقمية</string>
+    <string name="service_5_title">منظومة النيابة ومحكمة الأسرة\nورفع القضايا عن بعد ومصر الرقمية</string>
     <string name="service_5_desc">النيابة العامة ومحكمة الأسرة ومصر الرقمية (10 مواقع)</string>
     <string name="btn_share_app">مشاركة</string>
     <string name="saved_in_downloads">تُحفظ الصور في Daghta/Images وملفات PDF في Daghta/PDF خارج مساحة التطبيق (داخل مجلد التنزيلات في أندرويد 10+) ولا تُحذف تلقائياً عند إزالة التطبيق؛ يُنصح بالاحتفاظ بمجلد Daghta وملفاته قبل إلغاء التثبيت.</string>

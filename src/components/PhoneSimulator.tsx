@@ -37,6 +37,7 @@ import {
   Copy,
   Zap,
   ZapOff,
+  Camera,
 } from 'lucide-react';
 import {
   MultiFormatReader,
@@ -1064,78 +1065,97 @@ export const PhoneSimulator: React.FC = () => {
         {/* شاشة الهاتف الداخلية */}
         <div className="relative flex-1 bg-slate-50 text-slate-900 rounded-[38px] overflow-hidden flex flex-col">
           
-          {/* شريط التطبيق العلوي: اسم «ضغطة» باللون الكحلي الملكي والذهبي وزر المشاركة */}
-          <div className="bg-[#0F2557] text-white px-3.5 py-2.5 flex items-center justify-between border-b-2 border-[#D4AF37] shadow-sm z-10 shrink-0">
-            {currentScreen !== 'home' ? (
-              <button
-                onClick={() => setCurrentScreen('home')}
-                className="px-2 py-1 hover:bg-white/10 rounded-lg text-white flex items-center gap-1.5 text-xs font-bold transition-colors"
-              >
-                <ArrowRight size={17} />
-                <span>رجوع</span>
-              </button>
-            ) : (
-              <div className="flex items-center gap-2">
-                <Scale size={18} className="text-[#FDE047] shrink-0" />
-                <div className="flex items-baseline gap-1.5">
-                  <span className="font-black text-base tracking-tight text-white">
-                    ضغطة
-                  </span>
-                  <span className="text-[10px] font-semibold text-[#FDE047]/90">
-                    &lt; 500 KB
-                  </span>
+          {/* الهيدر العلوي الموحد في الشاشة الرئيسية (شعار يميناً + ترحيب في المنتصف + مشاركة يساراً) */}
+          {currentScreen === 'home' ? (
+            <div className="bg-[#0F2557] text-white px-2.5 py-2 flex items-center gap-2 border-b-2 border-[#D4AF37] shadow-sm z-10 shrink-0">
+              <img
+                src="/assets/brand/ic_launcher_foreground.png"
+                alt="شعار تطبيق ضغطة"
+                referrerPolicy="no-referrer"
+                className="w-[50px] h-[50px] rounded-xl object-contain bg-[#060E24] border border-[#D4AF37]/50 p-0.5 shrink-0 shadow-xs"
+              />
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-1">
+                  <h3 className="text-[11.5px] font-bold text-white leading-tight truncate">
+                    أهلاً بك زميلي المحامي ⚖️
+                  </h3>
+                  <Scale size={12} className="text-[#FDE047] shrink-0" />
                 </div>
+                <p className="text-[9px] text-[#DCE8F5] leading-[1.35] mt-0.5">
+                  اضغط صورك ومستنداتك بضغطة واحدة، ووفر مساحة على موبايلك، وجهزها لاى موقع
+                </p>
               </div>
-            )}
+              <button
+                onClick={handleShareApp}
+                className="px-2 py-1.5 bg-[#FDE047] hover:bg-[#FACC15] text-[#0F2557] rounded-lg font-bold text-[10px] flex items-center gap-0.5 shadow-xs transition-all active:scale-95 shrink-0"
+                title="مشاركة التطبيق"
+              >
+                <span>مشاركة</span>
+                <span aria-hidden="true">↗</span>
+              </button>
+            </div>
+          ) : (
+            <>
+              {/* شريط التطبيق العلوي للشاشات الفرعية */}
+              <div className="bg-[#0F2557] text-white px-3.5 py-2.5 flex items-center justify-between border-b-2 border-[#D4AF37] shadow-sm z-10 shrink-0">
+                <button
+                  onClick={() => setCurrentScreen('home')}
+                  className="px-2 py-1 hover:bg-white/10 rounded-lg text-white flex items-center gap-1.5 text-xs font-bold transition-colors"
+                >
+                  <ArrowRight size={17} />
+                  <span>رجوع</span>
+                </button>
 
-            <button
-              onClick={handleShareApp}
-              className="px-2.5 py-1.5 bg-[#FDE047] hover:bg-[#FACC15] text-[#0F2557] rounded-lg font-bold text-[11px] flex items-center gap-1 shadow-xs transition-all active:scale-95 shrink-0"
-              title="مشاركة التطبيق"
-            >
-              <Share2 size={12} />
-              <span>مشاركة</span>
-            </button>
-          </div>
+                <button
+                  onClick={handleShareApp}
+                  className="px-2.5 py-1.5 bg-[#FDE047] hover:bg-[#FACC15] text-[#0F2557] rounded-lg font-bold text-[11px] flex items-center gap-1 shadow-xs transition-all active:scale-95 shrink-0"
+                  title="مشاركة التطبيق"
+                >
+                  <Share2 size={12} />
+                  <span>مشاركة</span>
+                </button>
+              </div>
 
-          {/* شريط التحكم السريع بمؤشر الشفافية (صغير واختياري) */}
-          <div className="bg-[#0B1D48] text-slate-200 px-3 py-1 flex items-center justify-between text-[10px] border-b border-blue-950 z-10 shrink-0">
-            <span className="text-slate-300">منظومة النيابة ومصر الرقمية</span>
-            <button
-              onClick={() => {
-                const nextState = !isProgressIndicatorEnabled;
-                setIsProgressIndicatorEnabled(nextState);
-                if (nextState) {
-                  setShowProgressWidget(true);
-                  if (!currentProgress) {
-                    setCurrentProgress({
-                      stage: 'جاهز لمراقبة عملية الضغط',
-                      percent: 100,
-                      originalSize: 1850 * 1024,
-                      currentSize: 395 * 1024,
-                      targetMax: 470 * 1024,
-                      totalPages: 3,
-                      currentPage: 3,
-                      detail: 'يعرض الحجم اللحظي ونسبة الإنجاز بشفافية',
-                    });
-                  }
-                  showFlutterToast('تم تفعيل مؤشر التقدم الشفاف الجانبي ✓');
-                } else {
-                  setShowProgressWidget(false);
-                  showFlutterToast('تم إخفاء مؤشر التقدم الجانبي (اختياري)');
-                }
-              }}
-              className={`px-2 py-0.5 rounded-md font-bold flex items-center gap-1 transition-all ${
-                isProgressIndicatorEnabled
-                  ? 'bg-teal-500/20 text-teal-200 border border-teal-400/30'
-                  : 'bg-slate-800 text-slate-400 border border-slate-700 hover:text-slate-200'
-              }`}
-              title="تفعيل أو إلغاء مؤشر التقدم الجانبي الشفاف"
-            >
-              <Activity size={10} className={isProgressIndicatorEnabled ? 'text-teal-300' : 'text-slate-400'} />
-              <span>المؤشر: {isProgressIndicatorEnabled ? 'مفعّل' : 'معطّل'}</span>
-            </button>
-          </div>
+              {/* شريط التحكم السريع بمؤشر الشفافية (للشاشات الفرعية) */}
+              <div className="bg-[#0B1D48] text-slate-200 px-3 py-1 flex items-center justify-between text-[10px] border-b border-blue-950 z-10 shrink-0">
+                <span className="text-slate-300">منظومة النيابة ومصر الرقمية</span>
+                <button
+                  onClick={() => {
+                    const nextState = !isProgressIndicatorEnabled;
+                    setIsProgressIndicatorEnabled(nextState);
+                    if (nextState) {
+                      setShowProgressWidget(true);
+                      if (!currentProgress) {
+                        setCurrentProgress({
+                          stage: 'جاهز لمراقبة عملية الضغط',
+                          percent: 100,
+                          originalSize: 1850 * 1024,
+                          currentSize: 395 * 1024,
+                          targetMax: 470 * 1024,
+                          totalPages: 3,
+                          currentPage: 3,
+                          detail: 'يعرض الحجم اللحظي ونسبة الإنجاز بشفافية',
+                        });
+                      }
+                      showFlutterToast('تم تفعيل مؤشر التقدم الشفاف الجانبي ✓');
+                    } else {
+                      setShowProgressWidget(false);
+                      showFlutterToast('تم إخفاء مؤشر التقدم الجانبي (اختياري)');
+                    }
+                  }}
+                  className={`px-2 py-0.5 rounded-md font-bold flex items-center gap-1 transition-all ${
+                    isProgressIndicatorEnabled
+                      ? 'bg-teal-500/20 text-teal-200 border border-teal-400/30'
+                      : 'bg-slate-800 text-slate-400 border border-slate-700 hover:text-slate-200'
+                  }`}
+                  title="تفعيل أو إلغاء مؤشر التقدم الجانبي الشفاف"
+                >
+                  <Activity size={10} className={isProgressIndicatorEnabled ? 'text-teal-300' : 'text-slate-400'} />
+                  <span>المؤشر: {isProgressIndicatorEnabled ? 'مفعّل' : 'معطّل'}</span>
+                </button>
+              </div>
+            </>
+          )}
 
           {/* ==================== مؤشر التقدم التفاعلي (صغير وجانبي واختياري) ==================== */}
           {isProgressIndicatorEnabled && showProgressWidget && currentProgress && (
@@ -1263,8 +1283,8 @@ export const PhoneSimulator: React.FC = () => {
             </div>
           )}
 
-          {/* زر عائم جانبي لعرض مؤشر التقدم الشفاف في أي وقت */}
-          {isProgressIndicatorEnabled && (!showProgressWidget || !currentProgress) && (
+          {/* زر عائم جانبي لعرض مؤشر التقدم الشفاف في الشاشات الفرعية فقط */}
+          {currentScreen !== 'home' && isProgressIndicatorEnabled && (!showProgressWidget || !currentProgress) && (
             <button
               onClick={() => {
                 setShowProgressWidget(true);
@@ -1290,35 +1310,25 @@ export const PhoneSimulator: React.FC = () => {
           )}
 
           {/* محتوى الشاشات */}
-          <div className="flex-1 overflow-y-auto px-3 py-2.5 text-right">
+          <div className={`flex-1 px-2.5 py-1.5 text-right ${currentScreen === 'home' ? 'overflow-hidden flex flex-col justify-between' : 'overflow-y-auto'}`}>
             
-            {/* الشاشة الرئيسية المباشرة فور فتح التطبيق */}
+            {/* الشاشة الرئيسية المباشرة فور فتح التطبيق — بالكامل دون تمرير رأسي */}
             {currentScreen === 'home' && (
-              <div className="space-y-2 animate-fade-in">
-                {/* بطاقة الترحيب العلوية بالشعار المرفق وجملة الترحيب مع الميزان والوصف المختصر */}
-                <div className="bg-gradient-to-br from-[#0B1D48] via-[#132C68] to-[#1D3E8A] text-white rounded-2xl p-2.5 border border-[#D4AF37]/45 shadow-sm flex items-center gap-2.5">
-                  <img
-                    src="/assets/brand/ic_launcher_foreground.png"
-                    alt="شعار تطبيق ضغطة"
-                    referrerPolicy="no-referrer"
-                    className="w-[58px] h-[58px] rounded-xl object-contain bg-[#060E24] border border-[#D4AF37]/50 shrink-0 shadow-xs"
-                  />
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <h3 className="text-[12.5px] font-bold text-white leading-tight truncate">
-                        أهلاً بك زميلي المحامي
-                      </h3>
-                      <Scale size={14} className="text-[#FDE047] shrink-0" />
-                    </div>
-                    <p className="text-[9.8px] text-slate-200 leading-[1.35] mt-1 line-clamp-3">
-                      اضغط مستنداتك وصورك بضغطة واحدة، بدون إنترنت، وبجودة عالية واجعلها جاهزة لتقديم الطلبات على منظومه النيابة والمحاكم.
-                    </p>
-                  </div>
+              <div className="flex flex-col gap-1.5 animate-fade-in">
+                {/* سطر المميزات الأربع أسفل الهيدر الموحد مباشرة */}
+                <div className="bg-white border border-slate-200 rounded-xl px-1.5 py-1 flex items-center justify-between text-[9px] font-bold text-[#0F2557] shadow-2xs">
+                  <span className="whitespace-nowrap">بدون إنترنت</span>
+                  <span className="w-px h-3 bg-slate-300 shrink-0" />
+                  <span className="whitespace-nowrap">بضغطة واحدة</span>
+                  <span className="w-px h-3 bg-slate-300 shrink-0" />
+                  <span className="whitespace-nowrap">خفيف الحجم</span>
+                  <span className="w-px h-3 bg-slate-300 shrink-0" />
+                  <span className="whitespace-nowrap">الحفاظ على الجودة</span>
                 </div>
 
                 {/* ==================== الخدمات الخمس رأسياً بالترتيب والألوان والترقيم (1 إلى 5) ==================== */}
-                <div className="flex flex-col gap-1.5">
-                  <div className="text-xs font-bold text-[#0F2557] px-0.5">
+                <div className="flex flex-col gap-1">
+                  <div className="text-[11px] font-bold text-[#0F2557] px-0.5 leading-tight">
                     اضغط على الخدمة التي تريدها
                   </div>
 
@@ -1328,32 +1338,31 @@ export const PhoneSimulator: React.FC = () => {
                     tabIndex={0}
                     onClick={() => setCurrentScreen('compress_image')}
                     onKeyDown={(e) => e.key === 'Enter' && setCurrentScreen('compress_image')}
-                    className="w-full min-h-[50px] bg-[#2B5B84] hover:bg-[#234B6E] border border-[#3D73A1] text-white rounded-2xl px-2.5 py-1 flex items-center gap-2 transition-all text-right shadow-xs active:scale-[0.985] cursor-pointer"
+                    className="w-full min-h-[48px] bg-[#2B5B84] hover:bg-[#234B6E] border border-[#3D73A1] text-white rounded-2xl px-2 py-1 flex items-center gap-1.5 transition-all text-right shadow-xs active:scale-[0.985] cursor-pointer"
                   >
-                    <div className="w-7 h-7 rounded-full bg-white text-[#2B5B84] font-black text-xs tabular-nums flex items-center justify-center shrink-0 shadow-2xs">
+                    <div className="w-6 h-6 rounded-full bg-white text-[#2B5B84] font-black text-[11px] tabular-nums flex items-center justify-center shrink-0 shadow-2xs">
                       1
                     </div>
                     <div className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center text-white shrink-0">
-                      <FileImage size={17} />
+                      <FileImage size={16} />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span className="font-bold text-[11.5px] text-white truncate">تصغير حجم الصور</span>
-                        <button
-                          type="button"
-                          onClick={(e) => openTargetEditor('image', e)}
-                          className="text-[9px] bg-white/15 hover:bg-white/25 text-white font-bold px-1.5 py-0.5 rounded-md flex items-center gap-1 shrink-0 transition-colors"
-                          title="تعديل الحجم المستهدف للصور"
-                        >
-                          <span>&lt; {targetImageKB} KB</span>
-                          <Pencil size={8} />
-                        </button>
-                      </div>
-                      <p className="text-[10px] text-[#DCE8F5] leading-tight mt-0.5 truncate">
+                      <span className="font-bold text-[11.5px] text-white block truncate leading-tight">تصغير حجم الصور</span>
+                      <p className="text-[9px] text-[#DCE8F5] leading-tight mt-0.5 truncate">
                         ضغط صورة أو أكثر بألوان كاملة وحفظها بالمعرض
                       </p>
                     </div>
-                    <ArrowRight size={13} className="rotate-180 text-white/80 shrink-0" />
+                    <button
+                      type="button"
+                      dir="ltr"
+                      onClick={(e) => openTargetEditor('image', e)}
+                      className="w-[70px] h-[28px] bg-white/20 hover:bg-white/30 border border-white/25 text-white font-bold text-[9.5px] rounded-lg flex items-center justify-center gap-1 shrink-0 transition-colors"
+                      title="تعديل الحجم المستهدف للصور"
+                    >
+                      <span>{targetImageKB} KB</span>
+                      <Pencil size={9} />
+                    </button>
+                    <ArrowRight size={12} className="rotate-180 text-white/80 shrink-0" />
                   </div>
 
                   {/* 2. البرتقالي المحروق الهادئ: تصغير حجم ملفات PDF */}
@@ -1362,135 +1371,168 @@ export const PhoneSimulator: React.FC = () => {
                     tabIndex={0}
                     onClick={() => setCurrentScreen('compress_pdf')}
                     onKeyDown={(e) => e.key === 'Enter' && setCurrentScreen('compress_pdf')}
-                    className="w-full min-h-[50px] bg-[#B85A2A] hover:bg-[#9E4B21] border border-[#CF7142] text-white rounded-2xl px-2.5 py-1 flex items-center gap-2 transition-all text-right shadow-xs active:scale-[0.985] cursor-pointer"
+                    className="w-full min-h-[48px] bg-[#B85A2A] hover:bg-[#9E4B21] border border-[#CF7142] text-white rounded-2xl px-2 py-1 flex items-center gap-1.5 transition-all text-right shadow-xs active:scale-[0.985] cursor-pointer"
                   >
-                    <div className="w-7 h-7 rounded-full bg-white text-[#A84F22] font-black text-xs tabular-nums flex items-center justify-center shrink-0 shadow-2xs">
+                    <div className="w-6 h-6 rounded-full bg-white text-[#A84F22] font-black text-[11px] tabular-nums flex items-center justify-center shrink-0 shadow-2xs">
                       2
                     </div>
                     <div className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center text-white shrink-0">
-                      <FileText size={17} />
+                      <FileText size={16} />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span className="font-bold text-[11.5px] text-white truncate">تصغير حجم ملفات PDF</span>
-                        <button
-                          type="button"
-                          onClick={(e) => openTargetEditor('pdf', e)}
-                          className="text-[9px] bg-white/15 hover:bg-white/25 text-white font-bold px-1.5 py-0.5 rounded-md flex items-center gap-1 shrink-0 transition-colors"
-                          title="تعديل الحجم المستهدف لملفات PDF"
-                        >
-                          <span>&lt; {targetPdfKB} KB</span>
-                          <Pencil size={8} />
-                        </button>
-                      </div>
-                      <p className="text-[10px] text-[#FDE8DC] leading-tight mt-0.5 truncate">
+                      <span className="font-bold text-[11.5px] text-white block truncate leading-tight">تصغير حجم ملفات PDF</span>
+                      <p className="text-[9px] text-[#FDE8DC] leading-tight mt-0.5 truncate">
                         تقليص العرائض والمذكرات مع الحفاظ على الأختام
                       </p>
                     </div>
-                    <ArrowRight size={13} className="rotate-180 text-white/80 shrink-0" />
+                    <button
+                      type="button"
+                      dir="ltr"
+                      onClick={(e) => openTargetEditor('pdf', e)}
+                      className="w-[70px] h-[28px] bg-white/20 hover:bg-white/30 border border-white/25 text-white font-bold text-[9.5px] rounded-lg flex items-center justify-center gap-1 shrink-0 transition-colors"
+                      title="تعديل الحجم المستهدف لملفات PDF"
+                    >
+                      <span>{targetPdfKB} KB</span>
+                      <Pencil size={9} />
+                    </button>
+                    <ArrowRight size={12} className="rotate-180 text-white/80 shrink-0" />
                   </div>
 
-                  {/* 3. الأخضر المتوسط الهادئ: دمج الصور في ملف PDF واحد */}
+                  {/* 3. العنابي الهادئ: دمج الصور في ملف PDF واحد */}
                   <div
                     role="button"
                     tabIndex={0}
                     onClick={() => setCurrentScreen('merge_images')}
                     onKeyDown={(e) => e.key === 'Enter' && setCurrentScreen('merge_images')}
-                    className="w-full min-h-[50px] bg-[#2E7457] hover:bg-[#255F47] border border-[#428F6E] text-white rounded-2xl px-2.5 py-1 flex items-center gap-2 transition-all text-right shadow-xs active:scale-[0.985] cursor-pointer"
+                    className="w-full min-h-[48px] bg-[#8C2D41] hover:bg-[#752536] border border-[#A84156] text-white rounded-2xl px-2 py-1 flex items-center gap-1.5 transition-all text-right shadow-xs active:scale-[0.985] cursor-pointer"
                   >
-                    <div className="w-7 h-7 rounded-full bg-white text-[#27654C] font-black text-xs tabular-nums flex items-center justify-center shrink-0 shadow-2xs">
+                    <div className="w-6 h-6 rounded-full bg-white text-[#7A2436] font-black text-[11px] tabular-nums flex items-center justify-center shrink-0 shadow-2xs">
                       3
                     </div>
                     <div className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center text-white shrink-0">
-                      <Files size={17} />
+                      <Files size={16} />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span className="font-bold text-[11.5px] text-white truncate">دمج الصور في ملف PDF واحد</span>
-                        <button
-                          type="button"
-                          onClick={(e) => openTargetEditor('pdf', e)}
-                          className="text-[9px] bg-white/15 hover:bg-white/25 text-white font-bold px-1.5 py-0.5 rounded-md flex items-center gap-1 shrink-0 transition-colors"
-                          title="تعديل الحجم المستهدف لملفات PDF"
-                        >
-                          <span>&lt; {targetPdfKB} KB</span>
-                          <Pencil size={8} />
-                        </button>
-                      </div>
-                      <p className="text-[10px] text-[#DCF2E8] leading-tight mt-0.5 truncate">
+                      <span className="font-bold text-[11px] text-white block truncate leading-tight">دمج الصور في ملف PDF واحد</span>
+                      <p className="text-[9px] text-[#F8DCE2] leading-tight mt-0.5 truncate">
                         دمج أوراق المحاضر والحوافظ بدقة A4 حادة
                       </p>
                     </div>
-                    <ArrowRight size={13} className="rotate-180 text-white/80 shrink-0" />
+                    <button
+                      type="button"
+                      dir="ltr"
+                      onClick={(e) => openTargetEditor('pdf', e)}
+                      className="w-[70px] h-[28px] bg-white/20 hover:bg-white/30 border border-white/25 text-white font-bold text-[9.5px] rounded-lg flex items-center justify-center gap-1 shrink-0 transition-colors"
+                      title="تعديل الحجم المستهدف لملفات PDF"
+                    >
+                      <span>{targetPdfKB} KB</span>
+                      <Pencil size={9} />
+                    </button>
+                    <ArrowRight size={12} className="rotate-180 text-white/80 shrink-0" />
                   </div>
 
-                  {/* 4. البترولي الهادئ المميز عن الأخضر: قراءة الباركود وQR Code */}
+                  {/* 4. البترولي الهادئ: قراءة الباركود و QR Code في سطر واحد مع مربعي الكاميرا والاستوديو */}
                   <div
                     role="button"
                     tabIndex={0}
                     onClick={() => setCurrentScreen('qr_scanner')}
                     onKeyDown={(e) => e.key === 'Enter' && setCurrentScreen('qr_scanner')}
-                    className="w-full min-h-[50px] bg-[#1D5F75] hover:bg-[#174E61] border border-[#2F7A94] text-white rounded-2xl px-2.5 py-1 flex items-center gap-2 transition-all text-right shadow-xs active:scale-[0.985] cursor-pointer"
+                    className="w-full min-h-[66px] bg-[#1D5F75] hover:bg-[#174E61] border border-[#2F7A94] text-white rounded-2xl px-2 py-1 flex items-center gap-1.5 transition-all text-right shadow-xs active:scale-[0.985] cursor-pointer"
                   >
-                    <div className="w-7 h-7 rounded-full bg-white text-[#1D5F75] font-black text-xs tabular-nums flex items-center justify-center shrink-0 shadow-2xs">
+                    <div className="w-6 h-6 rounded-full bg-white text-[#1D5F75] font-black text-[11px] tabular-nums flex items-center justify-center shrink-0 shadow-2xs">
                       4
                     </div>
                     <div className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center text-white shrink-0">
-                      <QrCode size={17} />
+                      <QrCode size={16} />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span className="font-bold text-[11.5px] text-white truncate">قراءة الباركود وQR Code</span>
-                        <span className="text-[9px] bg-white/15 text-white font-bold px-1.5 py-0.5 rounded-md shrink-0">
-                          أوفلاين
-                        </span>
-                      </div>
-                      <p className="text-[10px] text-[#D6EFF6] leading-tight mt-0.5 truncate">
+                      <span className="font-bold text-[10.2px] text-white block whitespace-nowrap leading-tight">
+                        قراءة الباركود و QR Code
+                      </span>
+                      <p className="text-[8.8px] text-[#D6EFF6] leading-[1.25] mt-0.5 line-clamp-2">
                         مسح رموز QR والباركود الخطي بالكاميرا مع النسخ وفتح الروابط
                       </p>
                     </div>
-                    <ArrowRight size={13} className="rotate-180 text-white/80 shrink-0" />
+                    <div className="flex flex-col gap-0.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setCurrentScreen('qr_scanner');
+                        }}
+                        className="w-[70px] h-[27px] bg-white/20 hover:bg-white/30 border border-white/25 text-white font-bold text-[9.5px] rounded-lg flex items-center justify-center gap-1 transition-colors"
+                        title="تشغيل الكاميرا لقراءة الباركود"
+                      >
+                        <Camera size={10} />
+                        <span>كاميرا</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setCurrentScreen('qr_scanner');
+                          setTimeout(() => qrImageInputRef.current?.click(), 120);
+                        }}
+                        className="w-[70px] h-[27px] bg-white/20 hover:bg-white/30 border border-white/25 text-white font-bold text-[9.5px] rounded-lg flex items-center justify-center gap-1 transition-colors"
+                        title="اختيار صورة من الاستوديو لقراءة الباركود"
+                      >
+                        <FileImage size={10} />
+                        <span>استوديو</span>
+                      </button>
+                    </div>
+                    <ArrowRight size={12} className="rotate-180 text-white/80 shrink-0" />
                   </div>
 
-                  {/* 5. البنفسجي المطفّي الهادئ: البوابات القانونية (تفتح نافذة منبثقة من عمود واحد) */}
+                  {/* 5. البنفسجي المطفّي الهادئ: عنوان متوازن في سطرين */}
                   <div
                     role="button"
                     tabIndex={0}
                     onClick={() => setIsPortalsModalOpen(true)}
                     onKeyDown={(e) => e.key === 'Enter' && setIsPortalsModalOpen(true)}
-                    className="w-full min-h-[50px] bg-[#5E467A] hover:bg-[#4E3966] border border-[#765B96] text-white rounded-2xl px-2.5 py-1 flex items-center gap-2 transition-all text-right shadow-xs active:scale-[0.985] cursor-pointer"
+                    className="w-full min-h-[52px] bg-[#5E467A] hover:bg-[#4E3966] border border-[#765B96] text-white rounded-2xl px-2 py-1 flex items-center gap-1.5 transition-all text-right shadow-xs active:scale-[0.985] cursor-pointer"
                   >
-                    <div className="w-7 h-7 rounded-full bg-white text-[#5E467A] font-black text-xs tabular-nums flex items-center justify-center shrink-0 shadow-2xs">
+                    <div className="w-6 h-6 rounded-full bg-white text-[#5E467A] font-black text-[11px] tabular-nums flex items-center justify-center shrink-0 shadow-2xs">
                       5
                     </div>
                     <div className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center text-white shrink-0">
-                      <Globe size={17} />
+                      <Globe size={16} />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <span className="font-bold text-[11.5px] text-white block truncate">البوابات القانونية</span>
-                      <p className="text-[10px] text-[#EAE3F5] leading-tight mt-0.5 truncate">
+                      <span className="font-bold text-[11px] text-white block leading-[1.28]">
+                        منظومة النيابة ومحكمة الأسرة
+                        <br />
+                        ورفع القضايا عن بعد ومصر الرقمية
+                      </span>
+                      <p className="text-[9px] text-[#EAE3F5] leading-tight mt-0.5 truncate">
                         النيابة العامة ومحكمة الأسرة ومصر الرقمية (10 مواقع)
                       </p>
                     </div>
-                    <ArrowRight size={13} className="rotate-180 text-white/80 shrink-0" />
+                    <ArrowRight size={12} className="rotate-180 text-white/80 shrink-0" />
                   </div>
                 </div>
 
-                {/* شريط معلومات حفظ المعرض والتنزيلات */}
-                <div className="bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 flex items-center gap-1.5 text-[9.5px] text-slate-600">
-                  <FolderDown size={13} className="text-[#0F2557] shrink-0" />
-                  <span className="truncate">الصور تُحفظ في الاستوديو • والـ PDF في التنزيلات (Downloads)</span>
+                {/* نص الحالة الموجز */}
+                <div className="bg-white border border-slate-200 rounded-xl px-2.5 py-1 text-[10px] text-slate-700 truncate">
+                  جاهز لاختيار وضغط الملفات تلقائياً...
                 </div>
 
-                {/* التذييل الرسمي الهادئ: Al-Hawai Tech بنفس التنسيق + بريد وعبارة تواصل قابلة للضغط */}
-                <div className="text-center pt-1 pb-0.5 text-[10.5px] font-normal text-slate-400/80 border-t border-slate-200/60 space-y-0.5">
+                {/* تنبيه مكان حفظ الملفات الموحد أسفل الخدمات بالكامل */}
+                <div className="flex items-start justify-center gap-1 text-[8.5px] leading-[1.35] text-slate-500 text-center px-1">
+                  <FolderDown size={11} className="text-[#0F2557] shrink-0 mt-0.5" />
+                  <span>
+                    تُحفظ الصور في Daghta/Images وملفات PDF في Daghta/PDF خارج مساحة التطبيق (داخل مجلد التنزيلات في أندرويد 10+) ولا تُحذف تلقائياً عند إزالة التطبيق؛ يُنصح بالاحتفاظ بمجلد Daghta وملفاته قبل إلغاء التثبيت.
+                  </span>
+                </div>
+
+                {/* التذييل الرسمي الهادئ: Al-Hawai Tech + البريد وعبارة التواصل */}
+                <div className="text-center pt-1 pb-0.5 text-[9px] font-normal text-slate-400/90 border-t border-slate-200/60 leading-tight">
                   <div dir="ltr">Al-Hawai Tech</div>
                   <a
                     href={`mailto:alhawitech@gmail.com?subject=${encodeURIComponent('مراسلة مطور تطبيق ضغطة')}`}
                     className="block text-slate-500 hover:text-[#0F2557] transition-colors cursor-pointer"
                   >
                     <div dir="ltr">alhawitech@gmail.com</div>
-                    <div className="text-[9.5px] text-slate-500/90 leading-tight">
+                    <div className="text-[8.5px] text-slate-500/90">
                       للتواصل مع المطور وإرسال المشكلات والمقترحات
                     </div>
                   </a>
