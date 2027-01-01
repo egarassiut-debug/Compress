@@ -279,39 +279,33 @@
                     android:lineSpacingExtra="1.5dp" />
             </LinearLayout>
 
-            <!-- فراغ مرن يدفع بطاقات الخدمات لأسفل أقرب لإبهام المستخدم على الشاشات الطويلة دون التأثير على الشاشات الصغيرة -->
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1" />
-
-            <!-- عنوان قسم الخدمات الخمس -->
+            <!-- عنوان قسم الخدمات الست -->
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/section_tools"
                 android:textColor="#0F2557"
-                android:textSize="12.5sp"
+                android:textSize="12sp"
                 android:textStyle="bold"
-                android:layout_marginBottom="6dp" />
+                android:layout_marginBottom="4dp" />
 
             <!-- 1. الخدمة الأولى (الأزرق): تصغير حجم الصور -->
             <LinearLayout
                 android:id="@+id/btn_compress_image"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="62dp"
+                android:minHeight="54dp"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
                 android:background="@drawable/bg_card_blue"
                 android:elevation="2dp"
                 android:clickable="true"
                 android:focusable="true"
-                android:paddingLeft="10dp"
-                android:paddingRight="10dp"
-                android:paddingTop="8dp"
-                android:paddingBottom="8dp"
-                android:layout_marginBottom="7dp">
+                android:paddingLeft="9dp"
+                android:paddingRight="9dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
+                android:layout_marginBottom="5dp">
 
                 <TextView
                     android:layout_width="28dp"
@@ -412,18 +406,18 @@
                 android:id="@+id/btn_compress_pdf"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="62dp"
+                android:minHeight="54dp"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
                 android:background="@drawable/bg_card_orange"
                 android:elevation="2dp"
                 android:clickable="true"
                 android:focusable="true"
-                android:paddingLeft="10dp"
-                android:paddingRight="10dp"
-                android:paddingTop="8dp"
-                android:paddingBottom="8dp"
-                android:layout_marginBottom="7dp">
+                android:paddingLeft="9dp"
+                android:paddingRight="9dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
+                android:layout_marginBottom="5dp">
 
                 <TextView
                     android:layout_width="28dp"
@@ -524,18 +518,18 @@
                 android:id="@+id/btn_merge_pdf"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="62dp"
+                android:minHeight="54dp"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
                 android:background="@drawable/bg_card_burgundy"
                 android:elevation="2dp"
                 android:clickable="true"
                 android:focusable="true"
-                android:paddingLeft="10dp"
-                android:paddingRight="10dp"
-                android:paddingTop="8dp"
-                android:paddingBottom="8dp"
-                android:layout_marginBottom="7dp">
+                android:paddingLeft="9dp"
+                android:paddingRight="9dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
+                android:layout_marginBottom="5dp">
 
                 <TextView
                     android:layout_width="28dp"
@@ -636,7 +630,7 @@
                 android:id="@+id/btn_qr_scanner"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="76dp"
+                android:minHeight="72dp"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
                 android:background="@drawable/bg_card_teal"
@@ -645,9 +639,9 @@
                 android:focusable="true"
                 android:paddingLeft="9dp"
                 android:paddingRight="9dp"
-                android:paddingTop="7dp"
-                android:paddingBottom="7dp"
-                android:layout_marginBottom="7dp">
+                android:paddingTop="5dp"
+                android:paddingBottom="5dp"
+                android:layout_marginBottom="5dp">
 
                 <TextView
                     android:layout_width="26dp"
@@ -778,23 +772,23 @@
                     android:contentDescription="@null" />
             </LinearLayout>
 
-            <!-- 5. الخدمة الخامسة (البنفسجي): منظومة النيابة ومحكمة الأسرة ورفع القضايا عن بعد ومصر الرقمية -->
+            <!-- 5. الخدمة الخامسة (الذهبي الملكي الداكن): تصوير المستندات وضغطها تلقائياً لأقل من 500 KB -->
             <LinearLayout
-                android:id="@+id/card_portals"
+                android:id="@+id/btn_capture_document"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="64dp"
+                android:minHeight="54dp"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
-                android:background="@drawable/bg_card_purple"
+                android:background="@drawable/bg_card_gold"
                 android:elevation="2dp"
                 android:clickable="true"
                 android:focusable="true"
-                android:paddingLeft="10dp"
-                android:paddingRight="10dp"
-                android:paddingTop="8dp"
-                android:paddingBottom="8dp"
-                android:layout_marginBottom="7dp">
+                android:paddingLeft="9dp"
+                android:paddingRight="9dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
+                android:layout_marginBottom="5dp">
 
                 <TextView
                     android:layout_width="28dp"
@@ -802,6 +796,84 @@
                     android:background="@drawable/bg_num_circle"
                     android:gravity="center"
                     android:text="5"
+                    android:textColor="#70520C"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:layout_marginEnd="8dp" />
+
+                <FrameLayout
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:background="@drawable/bg_icon_box"
+                    android:layout_marginEnd="8dp">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_camera_white"
+                        android:contentDescription="@string/service_doc_cam_title" />
+                </FrameLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:layout_marginEnd="6dp">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/service_doc_cam_title"
+                        android:textColor="#FFFFFF"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:maxLines="1"
+                        android:ellipsize="end" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="1dp"
+                        android:text="@string/service_doc_cam_desc"
+                        android:textColor="#FDF0C8"
+                        android:textSize="9.6sp"
+                        android:maxLines="2"
+                        android:ellipsize="end" />
+                </LinearLayout>
+
+                <ImageView
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:src="@drawable/ic_chevron_left"
+                    android:contentDescription="@null" />
+            </LinearLayout>
+
+            <!-- 6. الخدمة السادسة (البنفسجي): منظومة النيابة ومحكمة الأسرة ورفع القضايا عن بعد ومصر الرقمية -->
+            <LinearLayout
+                android:id="@+id/card_portals"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="56dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:background="@drawable/bg_card_purple"
+                android:elevation="2dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:paddingLeft="9dp"
+                android:paddingRight="9dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
+                android:layout_marginBottom="5dp">
+
+                <TextView
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:background="@drawable/bg_num_circle"
+                    android:gravity="center"
+                    android:text="6"
                     android:textColor="#5E467A"
                     android:textSize="12sp"
                     android:textStyle="bold"
@@ -833,18 +905,18 @@
                         android:layout_height="wrap_content"
                         android:text="@string/service_5_title"
                         android:textColor="#FFFFFF"
-                        android:textSize="12sp"
+                        android:textSize="11.8sp"
                         android:textStyle="bold"
                         android:maxLines="2"
-                        android:lineSpacingExtra="1.5dp" />
+                        android:lineSpacingExtra="1dp" />
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
+                        android:layout_marginTop="1dp"
                         android:text="@string/service_5_desc"
                         android:textColor="#EAE3F5"
-                        android:textSize="9.8sp"
+                        android:textSize="9.6sp"
                         android:maxLines="1"
                         android:ellipsize="end" />
                 </LinearLayout>

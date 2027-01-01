@@ -60,18 +60,27 @@ public class MainActivity extends Activity {
     private static final int REQ_PICK_IMAGE = 101;
     private static final int REQ_PICK_PDF = 102;
     private static final int REQ_MERGE_IMAGES = 103;
+    private static final int REQ_CAPTURE_DOC = 104;
+    private static final int REQ_CAMERA_PERMISSION = 201;
 
     // المعيار الموحد الجديد لمنصة النيابة العامة: أقل من 500 KB حصرياً للصور والـ PDF
     private static final int UNIFIED_TARGET_KB = 500;
     private static final int UNIFIED_STRICT_BYTES = 485 * 1024; // 485 KB (< 500 KB)
+    // حد صارم خاص بخدمة تصوير المستندات (#5) لضمان خروج الملف أقل من 500 KB دائماً دون التأثير على الخدمة 1
+    private static final int STRICT_DOC_MAX_BYTES = 495 * 1024;
+    private static final String KEY_PENDING_CAMERA_URI = "pending_camera_uri";
+    private static final String KEY_PENDING_CAMERA_PATH = "pending_camera_path";
 
     private TextView tvStatus;
     private View btnCompressImage;
     private View btnCompressPdf;
     private View btnMergePdf;
     private View btnQrScanner;
+    private View btnCaptureDocument;
     private Button btnShareAppHeader;
     private View cardPortals;
+    private Uri pendingCameraUri;
+    private String pendingCameraTempPath;
     private View btnEditTargetImage;
     private View btnEditTargetPdf;
     private View btnEditTargetMerge;
@@ -192,10 +201,19 @@ public class MainActivity extends Activity {
         btnCompressPdf = findViewById(R.id.btn_compress_pdf);
         btnMergePdf = findViewById(R.id.btn_merge_pdf);
         btnQrScanner = findViewById(R.id.btn_qr_scanner);
+        btnCaptureDocument = findViewById(R.id.btn_capture_document);
         View btnQrQuickCamera = findViewById(R.id.btn_qr_quick_camera);
         View btnQrQuickGallery = findViewById(R.id.btn_qr_quick_gallery);
         btnShareAppHeader = (Button) findViewById(R.id.btn_share_app_header);
         cardPortals = findViewById(R.id.card_portals);
+
+        if (savedInstanceState != null) {
+            String savedUriStr = savedInstanceState.getString(KEY_PENDING_CAMERA_URI);
+            if (savedUriStr != null && !savedUriStr.isEmpty()) {
+                pendingCameraUri = Uri.parse(savedUriStr);
+            }
+            pendingCameraTempPath = savedInstanceState.getString(KEY_PENDING_CAMERA_PATH);
+        }
         btnEditTargetImage = findViewById(R.id.btn_edit_target_image);
         btnEditTargetPdf = findViewById(R.id.btn_edit_target_pdf);
         btnEditTargetMerge = findViewById(R.id.btn_edit_target_merge);
@@ -326,7 +344,17 @@ public class MainActivity extends Activity {
             });
         }
 
-        // 5. المربع البنفسجي لروابط المواقع القضائية العشرة
+        // 5. تصوير المستندات وضغطها تلقائياً إلى أقل من 500 KB بضغطة واحدة
+        if (btnCaptureDocument != null) {
+            btnCaptureDocument.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    startDocumentCameraFlow();
+                }
+            });
+        }
+
+        // 6. المربع البنفسجي لروابط المواقع القضائية العشرة
         cardPortals.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -546,10 +574,120 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (pendingCameraUri != null) {
+            outState.putString(KEY_PENDING_CAMERA_URI, pendingCameraUri.toString());
+        }
+        if (pendingCameraTempPath != null) {
+            outState.putString(KEY_PENDING_CAMERA_PATH, pendingCameraTempPath);
+        }
+    }
+
+    @Override
+    protected void onRestoreInstanceState(Bundle savedInstanceState) {
+        super.onRestoreInstanceState(savedInstanceState);
+        if (savedInstanceState != null) {
+            String savedUriStr = savedInstanceState.getString(KEY_PENDING_CAMERA_URI);
+            if (savedUriStr != null && !savedUriStr.isEmpty()) {
+                pendingCameraUri = Uri.parse(savedUriStr);
+            }
+            pendingCameraTempPath = savedInstanceState.getString(KEY_PENDING_CAMERA_PATH);
+        }
+    }
+
+    @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == 200) {
             migrateLegacyManzomaLawyerFolderAsync();
+        } else if (requestCode == REQ_CAMERA_PERMISSION) {
+            boolean granted = grantResults != null && grantResults.length > 0
+                && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            if (granted) {
+                launchDocumentCameraIntent();
+            } else {
+                Toast.makeText(this, "يلزم السماح باستخدام الكاميرا لتصوير المستندات.", Toast.LENGTH_LONG).show();
+            }
+        }
+    }
+
+    // ==================== 5. تصوير المستندات وضغطها تلقائياً إلى أقل من 500 KB ====================
+    private void startDocumentCameraFlow() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            if (checkSelfPermission("android.permission.CAMERA") != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{"android.permission.CAMERA"}, REQ_CAMERA_PERMISSION);
+                return;
+            }
+        }
+        launchDocumentCameraIntent();
+    }
+
+    private void launchDocumentCameraIntent() {
+        cleanupCameraOutput(pendingCameraUri, pendingCameraTempPath);
+        pendingCameraUri = null;
+        pendingCameraTempPath = null;
+
+        try {
+            Intent intent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+            Uri outputUri = null;
+            String tempName = "Daghta_cam_tmp_" + System.currentTimeMillis() + ".jpg";
+
+            if (Build.VERSION.SDK_INT >= 29) {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.MediaColumns.DISPLAY_NAME, tempName);
+                values.put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg");
+                outputUri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                if (outputUri != null) {
+                    pendingCameraUri = outputUri;
+                }
+            } else {
+                File cacheDir = getExternalCacheDir();
+                if (cacheDir == null) {
+                    cacheDir = getCacheDir();
+                }
+                if (cacheDir != null) {
+                    if (!cacheDir.exists()) {
+                        cacheDir.mkdirs();
+                    }
+                    File tempFile = new File(cacheDir, tempName);
+                    pendingCameraTempPath = tempFile.getAbsolutePath();
+                    outputUri = Uri.fromFile(tempFile);
+                }
+            }
+
+            if (outputUri != null) {
+                intent.putExtra(MediaStore.EXTRA_OUTPUT, outputUri);
+                intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            }
+
+            startActivityForResult(intent, REQ_CAPTURE_DOC);
+        } catch (android.content.ActivityNotFoundException e) {
+            cleanupCameraOutput(pendingCameraUri, pendingCameraTempPath);
+            pendingCameraUri = null;
+            pendingCameraTempPath = null;
+            Toast.makeText(this, "لم يتم العثور على تطبيق كاميرا متاح على الهاتف.", Toast.LENGTH_LONG).show();
+        } catch (Exception e) {
+            cleanupCameraOutput(pendingCameraUri, pendingCameraTempPath);
+            pendingCameraUri = null;
+            pendingCameraTempPath = null;
+            Toast.makeText(this, "تعذر فتح الكاميرا: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void cleanupCameraOutput(Uri tempUri, String tempPath) {
+        if (tempUri != null) {
+            try {
+                getContentResolver().delete(tempUri, null, null);
+            } catch (Exception ignored) {}
+        }
+        if (tempPath != null && !tempPath.isEmpty()) {
+            try {
+                File f = new File(tempPath);
+                if (f.exists()) {
+                    f.delete();
+                }
+            } catch (Exception ignored) {}
         }
     }
 
@@ -705,6 +843,63 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+
+        // معالجة تصوير المستندات قبل فحص (data == null) لأن الكاميرا تعيد data = null غالباً مع EXTRA_OUTPUT
+        if (requestCode == REQ_CAPTURE_DOC) {
+            final Uri capturedUri = pendingCameraUri;
+            final String capturedPath = pendingCameraTempPath;
+            pendingCameraUri = null;
+            pendingCameraTempPath = null;
+
+            if (resultCode != RESULT_OK) {
+                cleanupCameraOutput(capturedUri, capturedPath);
+                return;
+            }
+
+            Bitmap fallbackThumb = null;
+            if (data != null && data.getExtras() != null) {
+                Object extraData = data.getExtras().get("data");
+                if (extraData instanceof Bitmap) {
+                    fallbackThumb = (Bitmap) extraData;
+                }
+            }
+            final Bitmap finalFallbackThumb = fallbackThumb;
+
+            tvStatus.setText("⏳ جاري معالجة المستند المصوّر وضغطه إلى أقل من 500 KB...");
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        byte[] rawBytes = null;
+                        if (capturedUri != null) {
+                            try {
+                                rawBytes = readAllBytesFromUri(capturedUri);
+                            } catch (Exception ignored) {}
+                        }
+                        if ((rawBytes == null || rawBytes.length == 0) && capturedPath != null) {
+                            try {
+                                File tempFile = new File(capturedPath);
+                                if (tempFile.exists() && tempFile.length() > 0) {
+                                    rawBytes = readAllBytesFromUri(Uri.fromFile(tempFile));
+                                }
+                            } catch (Exception ignored) {}
+                        }
+                        processCapturedDocumentToUnder500Kb(rawBytes, finalFallbackThumb);
+                    } catch (final Exception e) {
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                tvStatus.setText("❌ تعذر معالجة الصورة المصوّرة: " + e.getMessage());
+                                Toast.makeText(MainActivity.this, "تعذر معالجة الصورة المصوّرة: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                            }
+                        });
+                    } finally {
+                        cleanupCameraOutput(capturedUri, capturedPath);
+                    }
+                }
+            }).start();
+            return;
+        }
 
         if (resultCode != RESULT_OK || data == null) {
             return;
@@ -980,6 +1175,97 @@ public class MainActivity extends Activity {
     // حفظ مباشر ومضمون للصور داخل مجلد Daghta/Images المشترك دون الاعتماد على التخزين الداخلي للتطبيق
     private SavedResult saveImageToPhoneGallery(byte[] bytes, String fileName) throws Exception {
         return saveToDaghtaFolder(bytes, fileName, "Images", "image/jpeg", true);
+    }
+
+    // معالجة وضغط المستند المصوّر (#5) بحد أقصى صارم أقل من 500 KB مع الحفاظ على وضوح النصوص
+    private void processCapturedDocumentToUnder500Kb(byte[] rawBytes, Bitmap fallbackBitmap) throws Exception {
+        String outName = "Daghta_doc_" + System.currentTimeMillis() + ".jpg";
+        byte[] finalBytes;
+
+        if (rawBytes != null && rawBytes.length > 0 && rawBytes.length <= STRICT_DOC_MAX_BYTES) {
+            // إذا كانت الصورة المصوّرة بالفعل أقل من 495 KB نحفظها مباشرة دون إضعاف وضوحها
+            finalBytes = rawBytes;
+        } else {
+            Bitmap original = null;
+            if (rawBytes != null && rawBytes.length > 0) {
+                original = decodeBitmapWithExif(rawBytes);
+            }
+            if (original == null && fallbackBitmap != null) {
+                original = fallbackBitmap;
+            }
+            if (original == null) {
+                throw new Exception("لم يتم استلام صورة صالحة من الكاميرا.");
+            }
+
+            int currentDim = 2000;
+            Bitmap scaled = highQualitySteppedResample(original, currentDim);
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            int quality = 85;
+            scaled.compress(Bitmap.CompressFormat.JPEG, quality, baos);
+
+            // المرحلة 1: خفض تدريجي متوازن للجودة مع الحفاظ على أبعاد عالية لوضوح الحروف والأختام
+            while (baos.size() > STRICT_DOC_MAX_BYTES && quality > 65) {
+                quality = Math.max(65, quality - 5);
+                baos.reset();
+                scaled.compress(Bitmap.CompressFormat.JPEG, quality, baos);
+            }
+
+            // المرحلة 2: تقليص هندسي هادئ للأبعاد عند الحاجة فقط مع الحفاظ على قابلية القراءة
+            int[] dimQualities = new int[]{72, 65, 58, 50, 42};
+            while (baos.size() > STRICT_DOC_MAX_BYTES && currentDim > 960) {
+                currentDim = Math.max(960, Math.round(currentDim * 0.88f));
+                if (scaled != original) {
+                    scaled.recycle();
+                }
+                scaled = highQualitySteppedResample(original, currentDim);
+                for (int q : dimQualities) {
+                    baos.reset();
+                    scaled.compress(Bitmap.CompressFormat.JPEG, q, baos);
+                    if (baos.size() <= STRICT_DOC_MAX_BYTES) {
+                        break;
+                    }
+                }
+            }
+
+            // المرحلة 3: خط أمان إضافي لضمان خروج الملف أقل من 500 KB حتى للصور المزدحمة جداً
+            int[] safetyDims = new int[]{840, 720};
+            for (int sDim : safetyDims) {
+                if (baos.size() <= STRICT_DOC_MAX_BYTES) break;
+                if (scaled != original) {
+                    scaled.recycle();
+                }
+                scaled = highQualitySteppedResample(original, sDim);
+                for (int q = 50; q >= 30; q -= 8) {
+                    baos.reset();
+                    scaled.compress(Bitmap.CompressFormat.JPEG, q, baos);
+                    if (baos.size() <= STRICT_DOC_MAX_BYTES) {
+                        break;
+                    }
+                }
+            }
+
+            finalBytes = baos.toByteArray();
+            if (scaled != original) {
+                scaled.recycle();
+            }
+            if (original != fallbackBitmap) {
+                original.recycle();
+            }
+        }
+
+        final SavedResult saved = saveImageToPhoneGallery(finalBytes, outName);
+        final long finalKb = Math.max(1, Math.round(saved.sizeBytes / 1024.0));
+        final ArrayList<SavedResult> results = new ArrayList<SavedResult>();
+        results.add(saved);
+
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                tvStatus.setText("✅ تم تصوير المستند وضغطه وحفظه في Daghta/Images (" + finalKb + " KB)");
+                String toastMsg = "(تم حفظ المستند - الحجم النهائي: " + finalKb + " KB)";
+                showSmartToastWithResults(toastMsg, results, "image/jpeg");
+            }
+        });
     }
 
     // ==================== 2. دمج مجموعة صور في ملف PDF واحد (< 500 KB) وحفظه تلقائياً ====================

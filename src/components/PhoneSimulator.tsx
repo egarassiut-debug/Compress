@@ -350,6 +350,8 @@ export const PhoneSimulator: React.FC = () => {
   const imageInputRef = useRef<HTMLInputElement>(null);
   const pdfInputRef = useRef<HTMLInputElement>(null);
   const multiImagesInputRef = useRef<HTMLInputElement>(null);
+  const docCameraInputRef = useRef<HTMLInputElement>(null);
+  const [homeStatusText, setHomeStatusText] = useState<string>('جاهز لاختيار وضغط الملفات تلقائياً...');
 
   // ==================== حالة قارئ الباركود وQR Code (يدعم QR والباركود الخطي أوفلاين) ====================
   const qrVideoRef = useRef<HTMLVideoElement>(null);
@@ -856,6 +858,85 @@ export const PhoneSimulator: React.FC = () => {
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   };
 
+  // ضغط مستند مصوّر (#5) بحد أقصى صارم أقل من 500 KB دون تعديل آلية الخدمة 1
+  const handleCaptureDocFile = async (file: File | null) => {
+    if (!file) return;
+    const STRICT_DOC_MAX_BYTES = 495 * 1024;
+    setHomeStatusText('⏳ جاري معالجة المستند المصوّر وضغطه إلى أقل من 500 KB...');
+    try {
+      let result: CompressionResult = await compressImageClient(file, STRICT_DOC_MAX_BYTES);
+      let finalBlob: Blob = result.blob;
+
+      if (finalBlob.size > STRICT_DOC_MAX_BYTES) {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(new Error('تعذر قراءة الصورة المصوّرة'));
+          reader.readAsDataURL(file);
+        });
+        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = () => reject(new Error('تعذر فك تشفير الصورة المصوّرة'));
+          el.src = dataUrl;
+        });
+
+        let maxDim = Math.min(Math.max(img.width, img.height), 1800);
+        let bestBlob: Blob | null = null;
+        const dims = [maxDim, 1440, 1200, 960, 840, 720];
+        const quals = [0.72, 0.65, 0.58, 0.50, 0.42, 0.34];
+
+        outer: for (const d of dims) {
+          const scale = Math.min(1, d / Math.max(img.width, img.height));
+          const w = Math.max(1, Math.round(img.width * scale));
+          const h = Math.max(1, Math.round(img.height * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) continue;
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, w, h);
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(img, 0, 0, w, h);
+          for (const q of quals) {
+            const b = await new Promise<Blob | null>((res) =>
+              canvas.toBlob((blob) => res(blob), 'image/jpeg', q)
+            );
+            if (b) {
+              bestBlob = b;
+              if (b.size <= STRICT_DOC_MAX_BYTES) break outer;
+            }
+          }
+        }
+        if (bestBlob) {
+          finalBlob = bestBlob;
+        }
+      }
+
+      const finalName = `Daghta_doc_${Date.now()}.jpg`;
+      const finalUrl = URL.createObjectURL(finalBlob);
+      const docResult: CompressionResult = {
+        blob: finalBlob,
+        url: finalUrl,
+        originalSize: file.size,
+        compressedSize: finalBlob.size,
+        reductionPercentage:
+          file.size > 0 ? Math.max(0, Math.round((1 - finalBlob.size / file.size) * 100)) : 0,
+        name: finalName,
+      };
+      triggerDownload(finalBlob, finalName);
+      const finalKb = Math.max(1, Math.round(finalBlob.size / 1024));
+      setHomeStatusText(`✅ تم تصوير المستند وضغطه وحفظه في Daghta/Images (${finalKb} KB)`);
+      showSmartToast(`(الحجم النهائي: ${finalKb} KB)`, finalUrl, finalName, 'image', [docResult]);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'خطأ غير معروف';
+      setHomeStatusText(`❌ تعذر معالجة الصورة المصوّرة: ${msg}`);
+      showFlutterToast(`تعذر معالجة الصورة المصوّرة: ${msg}`);
+    }
+  };
+
   const handleShareApp = async () => {
     const shareData = {
       title: 'تطبيق «ضغطة» لتصغير حجم الصور والـ PDF للمنظومة القضائية',
@@ -1347,12 +1428,23 @@ export const PhoneSimulator: React.FC = () => {
                   </span>
                 </div>
 
-                {/* فراغ مرن يدفع بطاقات الخدمات لأسفل أقرب لإبهام المستخدم */}
-                <div className="flex-1 min-h-[4px]" />
+                {/* مدخل مخفي لتصوير المستندات مباشرة من الكاميرا (الخدمة 5) */}
+                <input
+                  type="file"
+                  ref={docCameraInputRef}
+                  accept="image/*"
+                  capture="environment"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] || null;
+                    e.currentTarget.value = '';
+                    void handleCaptureDocFile(file);
+                  }}
+                />
 
-                {/* ==================== الخدمات الخمس رأسياً بحجم أكبر وموضع أقرب لليد ==================== */}
-                <div className="flex flex-col gap-1.5 mb-1.5">
-                  <div className="text-[11.5px] font-bold text-[#0F2557] px-0.5 leading-tight">
+                {/* ==================== الخدمات الست رأسياً مباشرة أسفل تنبيه الحفظ ==================== */}
+                <div className="flex flex-col gap-1 mb-1.5">
+                  <div className="text-[11px] font-bold text-[#0F2557] px-0.5 leading-tight mb-0.5">
                     اضغط على الخدمة التي تريدها
                   </div>
 
@@ -1362,17 +1454,17 @@ export const PhoneSimulator: React.FC = () => {
                     tabIndex={0}
                     onClick={() => setCurrentScreen('compress_image')}
                     onKeyDown={(e) => e.key === 'Enter' && setCurrentScreen('compress_image')}
-                    className="w-full min-h-[58px] bg-[#2B5B84] hover:bg-[#234B6E] border border-[#3D73A1] text-white rounded-2xl px-2.5 py-2 flex items-center gap-2 transition-all text-right shadow-xs active:scale-[0.985] cursor-pointer"
+                    className="w-full min-h-[54px] bg-[#2B5B84] hover:bg-[#234B6E] border border-[#3D73A1] text-white rounded-2xl px-2.5 py-1.5 flex items-center gap-2 transition-all text-right shadow-xs active:scale-[0.985] cursor-pointer"
                   >
-                    <div className="w-7 h-7 rounded-full bg-white text-[#2B5B84] font-black text-xs tabular-nums flex items-center justify-center shrink-0 shadow-2xs">
+                    <div className="w-[26px] h-[26px] rounded-full bg-white text-[#2B5B84] font-black text-[11.5px] tabular-nums flex items-center justify-center shrink-0 shadow-2xs">
                       1
                     </div>
-                    <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center text-white shrink-0">
-                      <FileImage size={18} />
+                    <div className="w-[34px] h-[34px] rounded-xl bg-white/15 flex items-center justify-center text-white shrink-0">
+                      <FileImage size={17} />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <span className="font-bold text-[12px] text-white block truncate leading-tight">تصغير حجم الصور</span>
-                      <p className="text-[9.3px] text-[#DCE8F5] leading-tight mt-0.5 line-clamp-2">
+                      <span className="font-bold text-[11.8px] text-white block truncate leading-tight">تصغير حجم الصور</span>
+                      <p className="text-[9.1px] text-[#DCE8F5] leading-tight mt-0.5 line-clamp-2">
                         ضغط صورة أو أكثر بألوان كاملة وحفظها بالمعرض
                       </p>
                     </div>
@@ -1380,7 +1472,7 @@ export const PhoneSimulator: React.FC = () => {
                       type="button"
                       dir="ltr"
                       onClick={(e) => openTargetEditor('image', e)}
-                      className="w-[70px] h-[28px] bg-white/20 hover:bg-white/30 border border-white/25 text-white font-bold text-[9.5px] rounded-lg flex items-center justify-center gap-1 shrink-0 transition-colors"
+                      className="w-[70px] h-[27px] bg-white/20 hover:bg-white/30 border border-white/25 text-white font-bold text-[9.5px] rounded-lg flex items-center justify-center gap-1 shrink-0 transition-colors"
                       title="تعديل الحجم المستهدف للصور"
                     >
                       <span>{targetImageKB} KB</span>
@@ -1395,17 +1487,17 @@ export const PhoneSimulator: React.FC = () => {
                     tabIndex={0}
                     onClick={() => setCurrentScreen('compress_pdf')}
                     onKeyDown={(e) => e.key === 'Enter' && setCurrentScreen('compress_pdf')}
-                    className="w-full min-h-[58px] bg-[#B85A2A] hover:bg-[#9E4B21] border border-[#CF7142] text-white rounded-2xl px-2.5 py-2 flex items-center gap-2 transition-all text-right shadow-xs active:scale-[0.985] cursor-pointer"
+                    className="w-full min-h-[54px] bg-[#B85A2A] hover:bg-[#9E4B21] border border-[#CF7142] text-white rounded-2xl px-2.5 py-1.5 flex items-center gap-2 transition-all text-right shadow-xs active:scale-[0.985] cursor-pointer"
                   >
-                    <div className="w-7 h-7 rounded-full bg-white text-[#A84F22] font-black text-xs tabular-nums flex items-center justify-center shrink-0 shadow-2xs">
+                    <div className="w-[26px] h-[26px] rounded-full bg-white text-[#A84F22] font-black text-[11.5px] tabular-nums flex items-center justify-center shrink-0 shadow-2xs">
                       2
                     </div>
-                    <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center text-white shrink-0">
-                      <FileText size={18} />
+                    <div className="w-[34px] h-[34px] rounded-xl bg-white/15 flex items-center justify-center text-white shrink-0">
+                      <FileText size={17} />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <span className="font-bold text-[12px] text-white block truncate leading-tight">تصغير حجم ملفات PDF</span>
-                      <p className="text-[9.3px] text-[#FDE8DC] leading-tight mt-0.5 line-clamp-2">
+                      <span className="font-bold text-[11.8px] text-white block truncate leading-tight">تصغير حجم ملفات PDF</span>
+                      <p className="text-[9.1px] text-[#FDE8DC] leading-tight mt-0.5 line-clamp-2">
                         تقليص العرائض والمذكرات مع الحفاظ على الأختام
                       </p>
                     </div>
@@ -1413,7 +1505,7 @@ export const PhoneSimulator: React.FC = () => {
                       type="button"
                       dir="ltr"
                       onClick={(e) => openTargetEditor('pdf', e)}
-                      className="w-[70px] h-[28px] bg-white/20 hover:bg-white/30 border border-white/25 text-white font-bold text-[9.5px] rounded-lg flex items-center justify-center gap-1 shrink-0 transition-colors"
+                      className="w-[70px] h-[27px] bg-white/20 hover:bg-white/30 border border-white/25 text-white font-bold text-[9.5px] rounded-lg flex items-center justify-center gap-1 shrink-0 transition-colors"
                       title="تعديل الحجم المستهدف لملفات PDF"
                     >
                       <span>{targetPdfKB} KB</span>
@@ -1428,17 +1520,17 @@ export const PhoneSimulator: React.FC = () => {
                     tabIndex={0}
                     onClick={() => setCurrentScreen('merge_images')}
                     onKeyDown={(e) => e.key === 'Enter' && setCurrentScreen('merge_images')}
-                    className="w-full min-h-[58px] bg-[#8C2D41] hover:bg-[#752536] border border-[#A84156] text-white rounded-2xl px-2.5 py-2 flex items-center gap-2 transition-all text-right shadow-xs active:scale-[0.985] cursor-pointer"
+                    className="w-full min-h-[54px] bg-[#8C2D41] hover:bg-[#752536] border border-[#A84156] text-white rounded-2xl px-2.5 py-1.5 flex items-center gap-2 transition-all text-right shadow-xs active:scale-[0.985] cursor-pointer"
                   >
-                    <div className="w-7 h-7 rounded-full bg-white text-[#7A2436] font-black text-xs tabular-nums flex items-center justify-center shrink-0 shadow-2xs">
+                    <div className="w-[26px] h-[26px] rounded-full bg-white text-[#7A2436] font-black text-[11.5px] tabular-nums flex items-center justify-center shrink-0 shadow-2xs">
                       3
                     </div>
-                    <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center text-white shrink-0">
-                      <Files size={18} />
+                    <div className="w-[34px] h-[34px] rounded-xl bg-white/15 flex items-center justify-center text-white shrink-0">
+                      <Files size={17} />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <span className="font-bold text-[11.5px] text-white block truncate leading-tight">دمج الصور في ملف PDF واحد</span>
-                      <p className="text-[9.3px] text-[#F8DCE2] leading-tight mt-0.5 line-clamp-2">
+                      <span className="font-bold text-[11.3px] text-white block truncate leading-tight">دمج الصور في ملف PDF واحد</span>
+                      <p className="text-[9.1px] text-[#F8DCE2] leading-tight mt-0.5 line-clamp-2">
                         دمج أوراق المحاضر والحوافظ بدقة A4 حادة
                       </p>
                     </div>
@@ -1446,7 +1538,7 @@ export const PhoneSimulator: React.FC = () => {
                       type="button"
                       dir="ltr"
                       onClick={(e) => openTargetEditor('pdf', e)}
-                      className="w-[70px] h-[28px] bg-white/20 hover:bg-white/30 border border-white/25 text-white font-bold text-[9.5px] rounded-lg flex items-center justify-center gap-1 shrink-0 transition-colors"
+                      className="w-[70px] h-[27px] bg-white/20 hover:bg-white/30 border border-white/25 text-white font-bold text-[9.5px] rounded-lg flex items-center justify-center gap-1 shrink-0 transition-colors"
                       title="تعديل الحجم المستهدف لملفات PDF"
                     >
                       <span>{targetPdfKB} KB</span>
@@ -1461,7 +1553,7 @@ export const PhoneSimulator: React.FC = () => {
                     tabIndex={0}
                     onClick={() => setCurrentScreen('qr_scanner')}
                     onKeyDown={(e) => e.key === 'Enter' && setCurrentScreen('qr_scanner')}
-                    className="w-full min-h-[72px] bg-[#1D5F75] hover:bg-[#174E61] border border-[#2F7A94] text-white rounded-2xl px-2 py-1.5 flex items-center gap-1.5 transition-all text-right shadow-xs active:scale-[0.985] cursor-pointer"
+                    className="w-full min-h-[68px] bg-[#1D5F75] hover:bg-[#174E61] border border-[#2F7A94] text-white rounded-2xl px-2 py-1 flex items-center gap-1.5 transition-all text-right shadow-xs active:scale-[0.985] cursor-pointer"
                   >
                     <div className="w-[26px] h-[26px] rounded-full bg-white text-[#1D5F75] font-black text-[11.5px] tabular-nums flex items-center justify-center shrink-0 shadow-2xs">
                       4
@@ -1473,7 +1565,7 @@ export const PhoneSimulator: React.FC = () => {
                       <span className="font-bold text-[10.4px] text-white block whitespace-nowrap leading-tight">
                         قراءة الباركود و QR Code
                       </span>
-                      <p className="text-[9px] text-[#D6EFF6] leading-[1.3] mt-0.5 line-clamp-2">
+                      <p className="text-[8.9px] text-[#D6EFF6] leading-[1.28] mt-0.5 line-clamp-2">
                         مسح رموز QR والباركود الخطي بالكاميرا مع النسخ وفتح الروابط
                       </p>
                     </div>
@@ -1484,7 +1576,7 @@ export const PhoneSimulator: React.FC = () => {
                           e.stopPropagation();
                           setCurrentScreen('qr_scanner');
                         }}
-                        className="w-[70px] h-[28px] bg-white/20 hover:bg-white/30 border border-white/25 text-white font-bold text-[9.5px] rounded-lg flex items-center justify-center gap-1 transition-colors"
+                        className="w-[70px] h-[27px] bg-white/20 hover:bg-white/30 border border-white/25 text-white font-bold text-[9.5px] rounded-lg flex items-center justify-center gap-1 transition-colors"
                         title="تشغيل الكاميرا لقراءة الباركود"
                       >
                         <Camera size={10} />
@@ -1497,7 +1589,7 @@ export const PhoneSimulator: React.FC = () => {
                           setCurrentScreen('qr_scanner');
                           setTimeout(() => qrImageInputRef.current?.click(), 120);
                         }}
-                        className="w-[70px] h-[28px] bg-white/20 hover:bg-white/30 border border-white/25 text-white font-bold text-[9.5px] rounded-lg flex items-center justify-center gap-1 transition-colors"
+                        className="w-[70px] h-[27px] bg-white/20 hover:bg-white/30 border border-white/25 text-white font-bold text-[9.5px] rounded-lg flex items-center justify-center gap-1 transition-colors"
                         title="اختيار صورة من الاستوديو لقراءة الباركود"
                       >
                         <FileImage size={10} />
@@ -1507,27 +1599,52 @@ export const PhoneSimulator: React.FC = () => {
                     <ArrowRight size={13} className="rotate-180 text-white/80 shrink-0" />
                   </div>
 
-                  {/* 5. البنفسجي المطفّي الهادئ: عنوان متوازن في سطرين */}
+                  {/* 5. الذهبي الملكي الداكن الهادئ (#8A6512): تصوير المستندات وضغطها */}
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => docCameraInputRef.current?.click()}
+                    onKeyDown={(e) => e.key === 'Enter' && docCameraInputRef.current?.click()}
+                    className="w-full min-h-[54px] bg-[#8A6512] hover:bg-[#75550E] border border-[#B08728] text-white rounded-2xl px-2.5 py-1.5 flex items-center gap-2 transition-all text-right shadow-xs active:scale-[0.985] cursor-pointer"
+                  >
+                    <div className="w-[26px] h-[26px] rounded-full bg-white text-[#70520C] font-black text-[11.5px] tabular-nums flex items-center justify-center shrink-0 shadow-2xs">
+                      5
+                    </div>
+                    <div className="w-[34px] h-[34px] rounded-xl bg-white/15 flex items-center justify-center text-white shrink-0">
+                      <Camera size={17} />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <span className="font-bold text-[11.8px] text-white block truncate leading-tight">
+                        تصوير المستندات وضغطها
+                      </span>
+                      <p className="text-[9.1px] text-[#FDF3D1] leading-[1.28] mt-0.5 line-clamp-2">
+                        صوّر مستنداتك واضغطها تلقائيًا إلى أقل من 500 KB بضغطة واحدة.
+                      </p>
+                    </div>
+                    <ArrowRight size={13} className="rotate-180 text-white/80 shrink-0" />
+                  </div>
+
+                  {/* 6. البنفسجي المطفّي الهادئ: عنوان متوازن في سطرين */}
                   <div
                     role="button"
                     tabIndex={0}
                     onClick={() => setIsPortalsModalOpen(true)}
                     onKeyDown={(e) => e.key === 'Enter' && setIsPortalsModalOpen(true)}
-                    className="w-full min-h-[60px] bg-[#5E467A] hover:bg-[#4E3966] border border-[#765B96] text-white rounded-2xl px-2.5 py-2 flex items-center gap-2 transition-all text-right shadow-xs active:scale-[0.985] cursor-pointer"
+                    className="w-full min-h-[56px] bg-[#5E467A] hover:bg-[#4E3966] border border-[#765B96] text-white rounded-2xl px-2.5 py-1.5 flex items-center gap-2 transition-all text-right shadow-xs active:scale-[0.985] cursor-pointer"
                   >
-                    <div className="w-7 h-7 rounded-full bg-white text-[#5E467A] font-black text-xs tabular-nums flex items-center justify-center shrink-0 shadow-2xs">
-                      5
+                    <div className="w-[26px] h-[26px] rounded-full bg-white text-[#5E467A] font-black text-[11.5px] tabular-nums flex items-center justify-center shrink-0 shadow-2xs">
+                      6
                     </div>
-                    <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center text-white shrink-0">
-                      <Globe size={18} />
+                    <div className="w-[34px] h-[34px] rounded-xl bg-white/15 flex items-center justify-center text-white shrink-0">
+                      <Globe size={17} />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <span className="font-bold text-[11.5px] text-white block leading-[1.3]">
+                      <span className="font-bold text-[11.2px] text-white block leading-[1.28]">
                         منظومة النيابة ومحكمة الأسرة
                         <br />
                         ورفع القضايا عن بعد ومصر الرقمية
                       </span>
-                      <p className="text-[9.3px] text-[#EAE3F5] leading-tight mt-0.5 truncate">
+                      <p className="text-[9.1px] text-[#EAE3F5] leading-tight mt-0.5 truncate">
                         النيابة العامة ومحكمة الأسرة ومصر الرقمية (10 مواقع)
                       </p>
                     </div>
@@ -1537,11 +1654,11 @@ export const PhoneSimulator: React.FC = () => {
 
                 {/* نص الحالة الموجز */}
                 <div className="bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-[10px] text-slate-700 truncate mb-1">
-                  جاهز لاختيار وضغط الملفات تلقائياً...
+                  {homeStatusText}
                 </div>
 
                 {/* التذييل الرسمي الهادئ: Al-Hawai Tech + البريد وعبارة التواصل */}
-                <div className="text-center pt-1 pb-0.5 text-[9px] font-normal text-slate-400/90 border-t border-slate-200/60 leading-tight">
+                <div className="mt-auto text-center pt-1 pb-0.5 text-[9px] font-normal text-slate-400/90 border-t border-slate-200/60 leading-tight">
                   <div dir="ltr">Al-Hawai Tech</div>
                   <a
                     href={`mailto:alhawitech@gmail.com?subject=${encodeURIComponent('مراسلة مطور تطبيق ضغطة')}`}
